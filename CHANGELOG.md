@@ -21,7 +21,7 @@ Migration notes for an existing data repository (made with v1.0.0):
 2. Add `memory-store.yml` (copy the starter's file and choose `merge`), `.github/CODEOWNERS` that owns `/.kit/`, `/.github/` and `/memory-store.yml` (and, under `cautious`, starts with the line `* <owner>`), `.memory-manifest.json` and `.github/workflows/ci.yml` as the starter renders them (a `data-checks` job that calls the reusable workflow, and a final job named `ci` that needs it).
 3. Change the privacy-gate caller to trigger on `pull_request_target` (types opened, synchronize, reopened, edited, ready_for_review) and `issue_comment` (created, edited, deleted), with `issues: read` added to its permissions, and point it at `@v1.1.0`.
 4. In the repository ruleset for `main`, require the status checks `ci` and `privacy-review`, and turn on review from code owners.
-5. Run `python3 .kit/memory/framework/tools/update_manifest.py` and commit `MANIFEST.sha256`. The new manifest no longer lists `.kit/`.
+5. Run `python3 .kit/memory/framework/tools/update_manifest.py` and commit `MANIFEST.sha256`. The new manifest no longer lists `.kit/` or `.github/` (workflow files are code-owner gated, and leaving them out lets Dependabot action bumps pass the manifest check).
 
 ## v1.0.0
 

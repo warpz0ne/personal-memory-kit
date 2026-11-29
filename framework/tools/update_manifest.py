@@ -7,7 +7,9 @@ Run from the repository root:
 Tracked set: every file version control knows about or would add (tracked files plus new files that are
 not ignored), framework and data alike, except the manifest itself. Nothing needs editing here when a
 file is added. Gitlinks (submodule entries such as .kit/memory) and anything under .kit/ are left out: a pinned
-kit is verified by its commit, not by this file. Outside a version-controlled checkout, every file under the root is used instead
+kit is verified by its commit, not by this file. Anything under .github/ is left out too: workflow files are gate
+files that only change with the owner's code-owner approval, and leaving them out lets an automated action-version
+bump (Dependabot) pass the manifest check without a hand-regenerated manifest. Outside a version-controlled checkout, every file under the root is used instead
 (hidden directories and __pycache__ skipped). The root and the manifest name come from tools/config.py.
 """
 import hashlib, os, subprocess, sys
@@ -36,7 +38,7 @@ def gitlinks(root):
     return links
 
 def _skipped(rel, links):
-    return rel == ".kit" or rel.startswith(".kit/") or any(rel == g or rel.startswith(g + "/") for g in links)
+    return (rel in (".kit", ".github") or rel.startswith((".kit/", ".github/")) or any(rel == g or rel.startswith(g + "/") for g in links))
 
 def tracked_files(root):
     """Root-relative paths (forward slashes), sorted."""

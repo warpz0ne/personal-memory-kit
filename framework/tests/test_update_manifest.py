@@ -24,6 +24,12 @@ class Manifest(unittest.TestCase):
         self.assertEqual(um.gitlinks(self.root), [".kit/memory"])
         self.assertEqual(um.tracked_files(self.root), ["data/a.txt", "memory.config.json"])
 
+    def test_github_workflows_are_left_out(self):
+        git(self.root, "init", "-q")
+        self.put("data/a.txt"); self.put(".github/workflows/ci.yml"); self.put(".github/CODEOWNERS")
+        git(self.root, "add", "-A")
+        self.assertEqual(um.tracked_files(self.root), ["data/a.txt"])
+
     def test_standalone_behaviour_without_git(self):
         self.put("data/a.txt"); self.put("b.txt"); self.put(".hidden/c.txt"); self.put(".kit/memory/d.txt")
         self.assertEqual(um.gitlinks(self.root), [])
