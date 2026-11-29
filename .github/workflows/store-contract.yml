@@ -13,8 +13,10 @@ on:
         type: string
         default: "3.12"
       kit_ref:
+        # The contract tooling to check with. Defaults to this release's own tag so a pinned call is reproducible;
+        # bump it with each release (scripts/release checks list it).
         type: string
-        default: "stable"
+        default: "v1.1.0"
       probe:
         type: string
         default: "example"

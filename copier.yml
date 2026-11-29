@@ -31,8 +31,10 @@ repo_url:
 
 kit_ref:
   type: str
-  help: Tag of personal-memory-kit to pin as the submodule
+  help: Tag of personal-memory-kit to pin as the submodule, for example v1.1.0
   default: v1.1.0
+  validator: >-
+    {% if not (kit_ref.startswith('v') and kit_ref.count('.') == 2 and kit_ref[1:].replace('.', '').isdigit() and '..' not in kit_ref and not kit_ref.endswith('.')) %}kit_ref must be a release tag such as v1.1.0.{% endif %}
 
 _tasks:
   - ["sh", "-c", "[ -d .git ] || git init -b main"]
