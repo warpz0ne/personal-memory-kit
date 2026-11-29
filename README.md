@@ -9,7 +9,7 @@ This repository is the **framework** (schema, tools, rules, tests, a privacy gat
 You need `git`, Python 3.9+ and [copier](https://copier.readthedocs.io) 9 or newer.
 
 ```bash
-copier copy --trust --vcs-ref v1.1.0 gh:warpz0ne/personal-memory-kit my-memory
+copier copy --trust --vcs-ref v1.1.1 gh:warpz0ne/personal-memory-kit my-memory
 cd my-memory
 python3 .kit/memory/framework/tools/graphlib.py check      # validates the (empty) data
 python3 .kit/memory/framework/tools/store_contract.py check --root . --probe example

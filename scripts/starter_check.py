@@ -41,12 +41,12 @@ def check_rendered(dest, bad, policy="cautious"):
     if json.loads(read(dest, "memory.config.json")).get("owner_label") != "Test Person": bad.append("owner_label not rendered")
     # the refs render as the release tag
     gate = read(dest, ".github/workflows/privacy-gate.yml")
-    if "personal-memory-kit/.github/workflows/privacy-gate.yml@v1.1.0" not in gate: bad.append("privacy-gate.yml ref not rendered")
+    if "personal-memory-kit/.github/workflows/privacy-gate.yml@v1.1.1" not in gate: bad.append("privacy-gate.yml ref not rendered")
     for trig in ("pull_request_target:", "issue_comment:", "issues: read", "statuses: write"):
         if trig not in gate: bad.append(f"privacy-gate.yml lacks {trig}")
     if re.search(r"^\s+pull_request:", gate, re.M): bad.append("privacy-gate.yml must not use pull_request")
     ci = read(dest, ".github/workflows/ci.yml")
-    if "personal-memory-kit/.github/workflows/data-checks.yml@v1.1.0" not in ci: bad.append("ci.yml ref not rendered")
+    if "personal-memory-kit/.github/workflows/data-checks.yml@v1.1.1" not in ci: bad.append("ci.yml ref not rendered")
     # the required check is named literally `ci`: a final job with that name that needs the reusable data-checks job
     # (a job that calls a reusable workflow is reported as "data-checks / data-checks", never as `ci`)
     jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*|\s*#.*)?\n)*)", ci.split("\njobs:\n", 1)[-1], re.M))

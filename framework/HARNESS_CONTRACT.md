@@ -223,7 +223,7 @@ The owner's response updates the record status from `conflict-pending` to the ch
 
 ## The harness side
 
-How a harness discovers and clones a store, presents decision cards to the owner and handles the authorized-session boundary is documented in the harness repository: https://github.com/warpz0ne/agent-harness/blob/v0.5.0/docs/owner-memory-contract.md
+How a harness discovers and clones a store, presents decision cards to the owner and handles the authorized-session boundary is documented in the agent-harness repository, in `docs/owner-memory-contract.md` at the harness release that matches this contract (v0.5.0 or later)
 
 ---
 

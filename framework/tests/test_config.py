@@ -90,6 +90,8 @@ class RootLookup(unittest.TestCase):
     @in_kit_layout
     def test_standalone_kit_uses_example_data(self):
         kit = os.path.dirname(config.FRAMEWORK_DIR)
+        if os.path.basename(os.path.dirname(os.path.realpath(kit))) == ".kit":
+            self.skipTest("the kit sits inside a memory store at .kit/memory, so it is not standalone here")
         for cwd in (kit, config.FRAMEWORK_DIR, self.t):
             os.chdir(cwd); self.assertEqual(os.path.realpath(config.root()), os.path.realpath(kit))
         os.chdir(self.t); self.assertEqual(os.path.realpath(config.data_dir()), os.path.realpath(os.path.join(kit, config.load_config()["data_dir"])))
