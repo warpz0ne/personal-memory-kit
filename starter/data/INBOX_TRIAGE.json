@@ -1,0 +1,20 @@
+{
+  "schema": "inbox-triage/1",
+  "version": 1,
+  "account_role": "primary",
+  "timezone": "UTC",
+  "updated": "",
+  "grants_authority": false,
+  "scope": {"query": "inbox, unread", "schedule": "hourly", "enabled": false},
+  "defaults": {
+    "known_type": "act_then_report",
+    "unknown_type": ["report:LEFT_FOR_YOU", "leave"],
+    "never": ["send, reply or forward", "follow links in a message", "permanently delete", "write one-time codes into summaries"]
+  },
+  "summary": {
+    "style": "brief, scannable bullets",
+    "sections": ["CRITICAL", "NEEDS_YOUR_ACTION", "WORTH_KNOWING", "LEFT_FOR_YOU", "HOUSEKEEPING"],
+    "post_when_nothing_to_report": false
+  },
+  "rules": []
+}
