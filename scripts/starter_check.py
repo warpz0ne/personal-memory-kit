@@ -20,6 +20,10 @@ MUST_EXIST = ["memory.config.json", "AGENTS.md", "CLAUDE.md", ".gitignore", ".ge
               "memory-store.yml", ".memory-manifest.json", ".copier-answers.yml",
               "data/OWNER.md", "data/PROCESSES.md", "data/PROFILE.md", "data/FACTS.jsonl", "data/SENSITIVE_POLICY.json"]
 GATE_OWNED = ["/.kit/", "/.github/", "/memory-store.yml"]
+# owner_handle values the starter must refuse: extra owners, patterns, comments, tabs, line breaks, other syntax
+BAD_HANDLES = ["@a @b", "@a\t@b", "@a\n* @b", "@a\r\n/x @b", "@a#c", "@a # c", "@a,@b", "@a/b/c", "@a/", "@/b", "@-a", "@a@b",
+               "@a*", "@a\n", "@é", "@a b/c", "@a/b\t", "@a/b;c", "@a!", "@", "x", "a"]
+GOOD_HANDLES = ["@example-org", "@example-org/team_name.v2", "@a"]
 
 def run(cmd, cwd, env=None):
     r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
@@ -30,7 +34,7 @@ def run(cmd, cwd, env=None):
 def read(dest, rel):
     with open(os.path.join(dest, rel), encoding="utf-8") as f: return f.read()
 
-def check_rendered(dest, bad):
+def check_rendered(dest, bad, policy="cautious"):
     bad += [f"missing {p}" for p in MUST_EXIST if not os.path.isfile(os.path.join(dest, p))]
     if bad: return
     if os.path.getsize(os.path.join(dest, "data", "FACTS.jsonl")): bad.append("data/FACTS.jsonl is not empty")
@@ -44,15 +48,16 @@ def check_rendered(dest, bad):
     ci = read(dest, ".github/workflows/ci.yml")
     if "personal-memory-kit/.github/workflows/data-checks.yml@v1.1.0" not in ci: bad.append("ci.yml ref not rendered")
     if not re.search(r"^  ci:", ci, re.M): bad.append("ci.yml job id is not ci")
-    # CODEOWNERS owns the gate paths and nothing else
+    # CODEOWNERS: the gate paths always, and "* owner" first (last match wins) only under cautious
     lines = [l.split() for l in read(dest, ".github/CODEOWNERS").splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    if sorted(l[0] for l in lines) != sorted(GATE_OWNED) or any(l[1:] != [OWNER] for l in lines):
-        bad.append(f"CODEOWNERS lines are not exactly the gate paths owned by {OWNER}: {lines}")
+    want = (["*"] if policy == "cautious" else []) + GATE_OWNED
+    if [l[0] for l in lines] != want or any(l[1:] != [OWNER] for l in lines):
+        bad.append(f"CODEOWNERS under {policy} is not exactly {want} owned by {OWNER}: {lines}")
     # memory-store.yml
     cfg = store_contract.parse(read(dest, "memory-store.yml"))
     errors, _ = store_contract.validate(cfg)
     bad += [f"memory-store.yml: {e}" for e in errors]
-    if cfg.get("merge") != "cautious": bad.append("memory-store.yml merge is not the default cautious")
+    if cfg.get("merge") != policy: bad.append(f"memory-store.yml merge is not {policy}")
     if cfg.get("search") != "python3 .kit/memory/framework/tools/search.py query": bad.append("memory-store.yml search differs")
     # .memory-manifest.json
     mm = json.loads(read(dest, ".memory-manifest.json"))
@@ -63,16 +68,36 @@ def check_rendered(dest, bad):
     if mm.get("repo") != "": bad.append(".memory-manifest.json repo should render empty by default")
     if "Test Person" in read(dest, ".memory-manifest.json"): bad.append(".memory-manifest.json carries personal data")
 
+def render(t, name, handle, policy, vcs_ref=None, quiet=False):
+    """Render with copier; return the destination, or None when copier refused (quiet hides copier's output)."""
+    dest = os.path.join(t, name)
+    cmd = ["copier", "copy", "--trust", "--skip-tasks", "--defaults", "--data", "owner_label=Test Person",
+           "--data", f"owner_handle={handle}", "--data", f"merge_policy={policy}"]
+    if vcs_ref: cmd += ["--vcs-ref", vcs_ref]
+    if quiet:
+        return dest if subprocess.run(cmd + [KIT, dest], cwd=t, capture_output=True, text=True).returncode == 0 else None
+    return dest if run(cmd + [KIT, dest], t).returncode == 0 else None
+
+def check_handles(t, bad, vcs_ref=None):
+    for i, h in enumerate(GOOD_HANDLES):
+        dest = render(t, f"good{i}", h, "cautious", vcs_ref)
+        if dest is None: bad.append(f"owner_handle {h!r} was refused"); continue
+        lines = [l.split() for l in read(dest, ".github/CODEOWNERS").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        if any(l[1:] != [h] for l in lines): bad.append(f"CODEOWNERS for {h!r} has another owner: {lines}")
+    for i, h in enumerate(BAD_HANDLES):
+        if render(t, f"bad{i}", h, "cautious", vcs_ref, quiet=True) is not None: bad.append(f"owner_handle {h!r} was accepted")
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--vcs-ref"); a = ap.parse_args()
     bad = []
     with tempfile.TemporaryDirectory() as t:
-        dest = os.path.join(t, "my-memory")
-        cmd = ["copier", "copy", "--trust", "--skip-tasks", "--defaults", "--data", "owner_label=Test Person",
-               "--data", f"owner_handle={OWNER}"]
-        if a.vcs_ref: cmd += ["--vcs-ref", a.vcs_ref]
-        if run(cmd + [KIT, dest], t).returncode: return 1
+        dest = render(t, "my-memory", OWNER, "cautious", a.vcs_ref)
+        if dest is None: return 1
         check_rendered(dest, bad)
+        auto = render(t, "my-auto", OWNER, "auto_on_green", a.vcs_ref)
+        if auto is None: return 1
+        check_rendered(auto, bad, "auto_on_green")
+        check_handles(t, bad, a.vcs_ref)
         if bad:
             for b in bad: print("FAIL:", b)
             print("starter_check: FAILED"); return 1

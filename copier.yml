@@ -14,7 +14,10 @@ owner_handle:
   help: GitHub user or team that owns the gate files and approves changes to them, for example @example-org
   placeholder: "@example-org"
   validator: >-
-    {% if not owner_handle or not owner_handle.startswith('@') or owner_handle|length < 2 or ' ' in owner_handle %}The owner handle is required and must start with @, for example @example-org.{% endif %}
+    {%- set h = owner_handle | default('', true) -%}
+    {%- set parts = h[1:].split('/') if h.startswith('@') else [] -%}
+    {%- set ok = parts | length in (1, 2) and h.isascii() and h|length <= 100 and parts[0] != '' and parts[0][0] != '-' and parts[0][-1] != '-' and parts[0].replace('-', '').isalnum() and (parts | length == 1 or (parts[1] != '' and parts[1].replace('-', '').replace('_', '').replace('.', '').isalnum())) -%}
+    {%- if not ok -%}The owner handle must be exactly one GitHub user or team and nothing else: @user, @org or @org/team-name, using only letters, digits and hyphens (a team name may also use underscores and dots), with no spaces, tabs, line breaks, comments or second owner.{%- endif -%}
 
 merge_policy:
   type: str

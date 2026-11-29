@@ -21,12 +21,12 @@ framework/HARNESS_CONTRACT.md   ← this file (found under the framework directo
 
 The file `memory-store.yml` is the discovery root. Its rules are in `MEMORY_STORE_CONTRACT.md`. A harness must read the `contract` key first and must stop when the major version is one it does not support.
 
-Discovery works in two layouts, and a harness tells them apart by looking for the directory `.kit/memory/framework`.
+Discovery and the health check apply only to memory stores: data repositories rendered from the starter, and bring-your-own stores that meet `MEMORY_STORE_CONTRACT.md`. A harness tells the two kinds of repository it may meet apart by looking for the directory `.kit/memory/framework`.
 
 - **A data repository made from the starter.** The directory `.kit/memory/framework` exists, because the kit is pinned as a submodule at `.kit/memory`. The tools are at `.kit/memory/framework/tools/...`. The files `memory-store.yml`, `memory.config.json`, `MANIFEST.sha256` and `.memory-manifest.json` are at the root of the data repository, together with the data directory.
-- **The standalone kit.** The directory `.kit/memory/framework` does not exist, and `framework/` is at the root. The tools are at `framework/tools/...`, and the synthetic example data and `memory.config.json` are at the root.
+- **The standalone kit.** The directory `.kit/memory/framework` does not exist, and `framework/` is at the root. The standalone kit is not a memory store. It has no `memory-store.yml` and no `.memory-manifest.json`, so a harness must not run discovery or the `store_contract.py` health check against it, and must not treat it as a store. It holds the framework, the tools at `framework/tools/...`, the starter, and synthetic example data with `memory.config.json` at the root. Its own checks are the framework tests, `python3 framework/tools/graphlib.py check` and `python3 scripts/starter_check.py`.
 
-The commands below write the framework directory as `$FW`. Set `FW=.kit/memory/framework` in the first layout and `FW=framework` in the second.
+The commands below write the framework directory as `$FW`. Set `FW=.kit/memory/framework` in a memory store. In the standalone kit, `FW=framework` serves only for the tests and tools that are not about the store contract.
 
 No other files need to be read by the generic harness. All personal content files are loaded at runtime only inside authorized sessions.
 
@@ -47,7 +47,7 @@ No external services, CI artifact uploads, or dependency installs are required. 
 
 ## Integration commands (single-command orchestration)
 
-All commands run from the root of the memory store, with `FW` set as described under Discovery. Data paths are never typed: the tools resolve them through `memory.config.json`.
+All commands run from the root of a memory store, with `FW` set as described under Discovery. The `store_contract.py` lines apply to memory stores only, not to the standalone kit. Data paths are never typed: the tools resolve them through `memory.config.json`.
 
 ### 1. Health check (no personal data emitted)
 

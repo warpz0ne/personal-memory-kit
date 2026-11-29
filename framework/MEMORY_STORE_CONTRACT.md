@@ -4,6 +4,10 @@
 
 This document says what a repository must provide to be a memory store that a harness can use. It holds no personal data. The kit's own starter produces a repository that meets it. A repository that does not use the starter can still be a memory store by meeting the same rules and proving it with the kit's check.
 
+## What is and is not a memory store
+
+The standalone kit repository, which holds the framework, the synthetic example data and the starter, is not a memory store. It has no `memory-store.yml` and no `.memory-manifest.json`, and it does not need them. Discovery and the health check apply only to data repositories rendered from the starter and to bring-your-own stores that meet this contract.
+
 ## What a store must provide
 
 A store has a file named `memory-store.yml` at its root. A harness reads this file first and needs nothing else to learn how the store works. The file uses a small subset of YAML: top-level `key: value` lines, scalar values, one-line lists written as `[a, b]`, and `#` comments. It must contain these keys.
@@ -38,7 +42,7 @@ The kit never merges its own pull requests under either policy. The party that w
 
 ## The gate-paths floor
 
-The three paths `.kit/**`, `.github/**` and `memory-store.yml` are the floor of `gate_paths`. A store may list more paths but never fewer. A change to a gate path always needs the owner's approval, even under `auto_on_green`. The owner is named in `.github/CODEOWNERS`, which owns exactly the gate paths, and the default branch ruleset must turn on the requirement for code owner review. This keeps the owner in control of the rules, the workflows and the pinned kit, which are the files that decide what can merge.
+The three paths `.kit/**`, `.github/**` and `memory-store.yml` are the floor of `gate_paths`. A store may list more paths but never fewer. A change to a gate path always needs the owner's approval, even under `auto_on_green`. The owner is named in `.github/CODEOWNERS`, and the default branch ruleset must turn on the requirement for code owner review. Under `auto_on_green` that file owns exactly the gate paths. Under `cautious` it also owns every path with a line `* <owner>` placed before the gate paths, so that the owner approves every pull request. This keeps the owner in control of the rules, the workflows and the pinned kit, which are the files that decide what can merge.
 
 ## Proving compliance for a bring-your-own store
 
