@@ -13,8 +13,8 @@ on:
         type: string
         default: "3.12"
       kit_ref:
-        # The contract tooling to check with. Defaults to this release's own tag so a pinned call is reproducible;
-        # bump it with each release (scripts/release checks list it).
+        # The contract tooling to check with. Defaults to this release's own tag so a pinned call is reproducible.
+        # test_release_consistency fails if this differs from the newest CHANGELOG heading, so bump it each release.
         type: string
         default: "v1.1.0"
       probe:

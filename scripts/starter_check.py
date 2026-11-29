@@ -47,7 +47,19 @@ def check_rendered(dest, bad, policy="cautious"):
     if re.search(r"^\s+pull_request:", gate, re.M): bad.append("privacy-gate.yml must not use pull_request")
     ci = read(dest, ".github/workflows/ci.yml")
     if "personal-memory-kit/.github/workflows/data-checks.yml@v1.1.0" not in ci: bad.append("ci.yml ref not rendered")
-    if not re.search(r"^  ci:", ci, re.M): bad.append("ci.yml job id is not ci")
+    # the required check is named literally `ci`: a final job with that name that needs the reusable data-checks job
+    # (a job that calls a reusable workflow is reported as "data-checks / data-checks", never as `ci`)
+    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*|\s*#.*)?\n)*)", ci.split("\njobs:\n", 1)[-1], re.M))
+    if "data-checks" not in jobs or "uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@" not in jobs["data-checks"]:
+        bad.append("ci.yml lacks a data-checks job that calls the reusable workflow")
+    if "ci" not in jobs: bad.append("ci.yml has no job with id ci")
+    else:
+        if not re.search(r"^    name: ci$", jobs["ci"], re.M): bad.append("ci.yml job ci is not named literally ci")
+        if not re.search(r"^    needs: data-checks$", jobs["ci"], re.M): bad.append("ci.yml job ci does not need data-checks")
+        if not re.search(r"^    if: \$\{\{ always\(\) \}\}$", jobs["ci"], re.M): bad.append("ci.yml job ci lacks if: always() (a skipped job would pass)")
+        if 'test "$RESULT" = "success"' not in jobs["ci"]: bad.append("ci.yml job ci does not fail unless data-checks succeeded")
+    if "ci" not in (cfg_checks := store_contract.parse(read(dest, "memory-store.yml")).get("required_checks", [])) or "privacy-review" not in cfg_checks:
+        bad.append("memory-store.yml required_checks must list ci and privacy-review")
     # CODEOWNERS: the gate paths always, and "* owner" first (last match wins) only under cautious
     lines = [l.split() for l in read(dest, ".github/CODEOWNERS").splitlines() if l.strip() and not l.lstrip().startswith("#")]
     want = (["*"] if policy == "cautious" else []) + GATE_OWNED

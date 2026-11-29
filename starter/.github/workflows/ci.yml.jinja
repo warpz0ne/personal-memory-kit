@@ -6,5 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
-  ci:
+  data-checks:
     uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@{{ kit_ref }}
+  # The required status check. A job that calls a reusable workflow is reported as "data-checks / data-checks",
+  # so a ruleset cannot require it by the name `ci`. This job is named exactly `ci` and fails unless data-checks
+  # succeeded. always() keeps it from being skipped when data-checks fails, because a skipped job counts as passing.
+  ci:
+    name: ci
+    needs: data-checks
+    if: {{ "${{ always() }}" }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless data-checks succeeded
+        env:
+          RESULT: {{ "${{ needs.data-checks.result }}" }}
+        run: |
+          echo "data-checks: $RESULT"
+          test "$RESULT" = "success"

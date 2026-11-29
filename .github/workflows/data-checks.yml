@@ -1,9 +1,9 @@
 name: data-checks
-# Reusable workflow for a data repository that pins this kit at .kit/memory (the `ci` job of the starter calls it).
+# Reusable workflow for a data repository that pins this kit at .kit/memory (the starter's `data-checks` job calls it, and the starter's final job named `ci` is the required check).
 # It runs the kit's checks against the caller's data: tests, graph, sensitive-category policy, recall eval,
-# memory-store contract and the integrity manifest. Call it with:
+# memory-store contract (including a run of the declared search command) and the integrity manifest. Call it with:
 #   jobs:
-#     ci:
+#     data-checks:
 #       uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@v1.1.0
 # Nothing here prints data contents; the tools print verdicts, counts and file names.
 on:
@@ -47,6 +47,6 @@ jobs:
       - name: Memory-store contract
         env:
           MEMORY_ROOT: ${{ github.workspace }}
-        run: python3 .kit/memory/framework/tools/store_contract.py check --root .
+        run: python3 .kit/memory/framework/tools/store_contract.py check --root . --probe example
       - name: Integrity manifest
         run: sha256sum -c MANIFEST.sha256 --quiet
