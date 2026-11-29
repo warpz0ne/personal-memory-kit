@@ -1,21 +1,32 @@
 # HARNESS_CONTRACT.md — Integration Contract
 
-**Version:** 2.0.0 (paths changed by the framework/data split; commands now locate data through `memory.config.json`)  
+**Version:** 3.0.0 (`memory-store.yml` is now the discovery root; the kit lives at `.kit/memory` in a data repository; one merge policy section; the store contract itself is in `MEMORY_STORE_CONTRACT.md`)  
 **Status:** independent privacy review required before activation
 
-This is the minimal integration contract between a private personal-memory repository built on this framework and any generic harness/bootstrap built separately. It contains **no personal data**. The generic harness/template does not need to know the owner's name, family data, or any fact values—only these paths, commands, and invariants. Which repository, which branch and what is still open for one owner is recorded in the data layer (`docs/DEPLOYMENT.md` there).
+This is the minimal integration contract between a memory store built on this framework and any generic harness built separately. It contains **no personal data**. The generic harness does not need to know the owner's name, family data, or any fact values, only these paths, commands, and invariants. Which repository, which branch and what is still open for one owner is recorded in the data layer (`docs/DEPLOYMENT.md` there).
 
 ---
 
 ## Discovery
 
-A generic harness that has been granted **read access to the private repository** discovers the contract by reading:
+A generic harness that has been granted **read access to the memory store** discovers the contract by reading these files, in this order:
 
 ```
-.memory-manifest.json           ← machine-readable discovery root (paths, commands, schema version)
+memory-store.yml                ← discovery root: contract version, search command, write mode, required checks, merge policy, gate paths
 memory.config.json              ← where the data directory is and what its files are called
-framework/HARNESS_CONTRACT.md   ← this file (human-readable contract spec)
+.memory-manifest.json           ← machine-readable paths and commands of this layout
+MANIFEST.sha256                 ← integrity checksums of the store's own files
+framework/HARNESS_CONTRACT.md   ← this file (found under the framework directory, see below)
 ```
+
+The file `memory-store.yml` is the discovery root. Its rules are in `MEMORY_STORE_CONTRACT.md`. A harness must read the `contract` key first and must stop when the major version is one it does not support.
+
+Discovery and the health check apply only to memory stores: data repositories rendered from the starter, and bring-your-own stores that meet `MEMORY_STORE_CONTRACT.md`. A harness tells the two kinds of repository it may meet apart by looking for the directory `.kit/memory/framework`.
+
+- **A data repository made from the starter.** The directory `.kit/memory/framework` exists, because the kit is pinned as a submodule at `.kit/memory`. The tools are at `.kit/memory/framework/tools/...`. The files `memory-store.yml`, `memory.config.json`, `MANIFEST.sha256` and `.memory-manifest.json` are at the root of the data repository, together with the data directory.
+- **The standalone kit.** The directory `.kit/memory/framework` does not exist, and `framework/` is at the root. The standalone kit is not a memory store. It has no `memory-store.yml` and no `.memory-manifest.json`, so a harness must not run discovery or the `store_contract.py` health check against it, and must not treat it as a store. It holds the framework, the tools at `framework/tools/...`, the starter, and synthetic example data with `memory.config.json` at the root. Its own checks are the framework tests, `python3 framework/tools/graphlib.py check` and `python3 scripts/starter_check.py`.
+
+The commands below write the framework directory as `$FW`. Set `FW=.kit/memory/framework` in a memory store. In the standalone kit, `FW=framework` serves only for the tests and tools that are not about the store contract.
 
 No other files need to be read by the generic harness. All personal content files are loaded at runtime only inside authorized sessions.
 
@@ -28,7 +39,7 @@ No other files need to be read by the generic harness. All personal content file
 | Python | ≥ 3.9 | stdlib only; no pip install needed for core tools |
 | git | any | read access to the private repository |
 | `PERSONAL_MEMORY_REPO_PATH` env var | — | Local clone path of the private repository |
-| `MEMORY_ROOT` env var | optional | Overrides where `framework/tools/config.py` looks for `memory.config.json` |
+| `MEMORY_ROOT` env var | optional | Overrides where `$FW/tools/config.py` looks for `memory.config.json` |
 
 No external services, CI artifact uploads, or dependency installs are required. All tools in `framework/tools/` use Python stdlib only.
 
@@ -36,15 +47,16 @@ No external services, CI artifact uploads, or dependency installs are required. 
 
 ## Integration commands (single-command orchestration)
 
-All commands run from the repository root. Data paths are never typed: the tools resolve them through `memory.config.json`.
+All commands run from the root of a memory store, with `FW` set as described under Discovery. The `store_contract.py` lines apply to memory stores only, not to the standalone kit. Data paths are never typed: the tools resolve them through `memory.config.json`.
 
 ### 1. Health check (no personal data emitted)
 
 ```bash
 cd $PERSONAL_MEMORY_REPO_PATH
-python3 -m unittest discover -s framework/tests -v   # all tests must pass
-python3 framework/tools/graphlib.py check             # graph and deadlines validate
+python3 -m unittest discover -s $FW/tests -v          # all tests must pass
+python3 $FW/tools/graphlib.py check                   # graph and deadlines validate
 sha256sum -c MANIFEST.sha256                          # all checksums must match
+python3 $FW/tools/store_contract.py check --root . --probe example   # memory-store.yml meets the contract
 ```
 
 ### 2. Import memory from another provider
@@ -53,53 +65,68 @@ sha256sum -c MANIFEST.sha256                          # all checksums must match
 # Input:  <provider>-export-YYYY-MM.jsonl  (normalized to the fact-store schema)
 # Output: fact store updated in place; conflicts appended to the conflicts file (durable, tracked)
 #         AND written to conflicts-pending.json (machine-readable, also tracked)
-python3 framework/tools/memlib.py merge <provider>-export-YYYY-MM.jsonl <origin-label>
-python3 framework/tools/update_manifest.py
-python3 -m unittest discover -s framework/tests
-# Then commit the fact store, the conflicts files and MANIFEST.sha256
+python3 $FW/tools/memlib.py merge <provider>-export-YYYY-MM.jsonl <origin-label>
+python3 $FW/tools/update_manifest.py
+python3 -m unittest discover -s $FW/tests
+# Then commit the fact store, the conflicts files and MANIFEST.sha256 on a branch and open a pull request
 ```
 
 ### 3. Regenerate integrity manifest
 
 ```bash
-python3 framework/tools/update_manifest.py
+python3 $FW/tools/update_manifest.py     # leaves out the pinned kit (.kit/) and submodule entries
 sha256sum -c MANIFEST.sha256
 ```
 
 ### 4. Tombstone a record (owner-directed deletion)
 
 ```bash
-python3 framework/tools/memlib.py tombstone <pm-id> '<reason>' <YYYY-MM-DD>
-python3 framework/tools/update_manifest.py
+python3 $FW/tools/memlib.py tombstone <pm-id> '<reason>' <YYYY-MM-DD>
+python3 $FW/tools/update_manifest.py
 ```
 
 ### 5. Revoke all records from a source origin
 
 ```bash
-python3 framework/tools/memlib.py revoke <origin-label> <YYYY-MM-DD>
-python3 framework/tools/update_manifest.py
+python3 $FW/tools/memlib.py revoke <origin-label> <YYYY-MM-DD>
+python3 $FW/tools/update_manifest.py
 ```
 
 ### 6. Supersede a record (a newer fact replaces an older one)
 
 ```bash
-python3 framework/tools/memlib.py supersede <old pm-id> <new pm-id>     # old: status superseded, valid_to closed
-python3 framework/tools/update_manifest.py
+python3 $FW/tools/memlib.py supersede <old pm-id> <new pm-id>     # old: status superseded, valid_to closed
+python3 $FW/tools/update_manifest.py
 ```
 
 ### 7. Look facts up (instead of loading the fact store whole)
 
 ```bash
-python3 framework/tools/search.py query "<words>" [--as-of YYYY-MM-DD] [--max-tier N] [--json]
+python3 $FW/tools/search.py query "<words>" [--as-of YYYY-MM-DD] [--max-tier N] [--json]
 ```
+
+This is the command that `memory-store.yml` declares as `search`; a harness should run the declared command rather than assume this one.
 
 ### 8. Weekly and per-PR quality checks
 
 ```bash
-python3 framework/tools/stale_report.py              # data/reports/STALE.md: ids and counts only
-python3 framework/tools/memeval.py --max-leaks 0     # recall eval on the private question set
-python3 framework/tools/sensitive_policy.py check    # the sensitive-category policy table
+python3 $FW/tools/stale_report.py              # data/reports/STALE.md: ids and counts only
+python3 $FW/tools/memeval.py --max-leaks 0     # recall eval on the private question set
+python3 $FW/tools/sensitive_policy.py check    # the sensitive-category policy table
+python3 $FW/tools/store_contract.py check --root . [--probe "<query>"]   # the memory-store contract
 ```
+
+---
+
+## Merging into the memory store
+
+Every change to the store is a pull request, and a harness never pushes to the default branch. The merge policy is the `merge` key of `memory-store.yml`, and the full rules are in `MEMORY_STORE_CONTRACT.md`.
+
+The public default is `cautious`. A pull request merges only with the owner's approval, a green `privacy-review` on the exact head commit, and a green `ci`.
+
+An owner may set `merge: auto_on_green` in their own store. GitHub auto-merge, together with a ruleset that requires `ci` and `privacy-review`, then merges record changes. The ruleset also requires review from code owners, and `.github/CODEOWNERS` gives the owner the gate paths, so a change to `.kit/**`, `.github/**` or `memory-store.yml` still needs the owner's approval.
+
+The harness or agent that built a pull request never merges its own pull request, under either policy.
 
 ---
 
@@ -114,7 +141,7 @@ python3 framework/tools/sensitive_policy.py check    # the sensitive-category po
 | I4a | Every imported record passes the shared fact checks (values, id, rule 5 identifiers, rule 6 estate, tier 3) | `merge()` and `intake.py apply` call `tools/factcheck.py`; one failure rejects the batch |
 | I5 | No personal data (names, birthdates, financials, contact refs) is embedded in this contract, in any file under `framework/`, or in generic harness/template repos | Architectural: harness reads only paths/commands; `tests/test_framework_guard.py` |
 | I6 | `MANIFEST.sha256` is regenerated after every content change | `update_manifest.py` must be run before commit |
-| I7 | All tests pass before any PR merge | CI or manual: `python3 -m unittest discover -s framework/tests` |
+| I7 | All tests pass before any PR merge | CI or manual: `python3 -m unittest discover -s $FW/tests` |
 | I8 | The search index is derived and **never committed**; tombstoned and revoked records are never indexed | `search.py` writes a self-ignoring index directory and skips dead records; `FACTS.jsonl` stays the source of truth |
 | I9 | Supersession closes, never deletes: the old record keeps its text, gets `status: superseded`, `superseded_by` and a closed `valid_to` | `memlib.supersede()`; `factcheck.py` allows `superseded_by` only on superseded records |
 
@@ -122,11 +149,14 @@ python3 framework/tools/sensitive_policy.py check    # the sensitive-category po
 
 ## File paths contract (stable; do not rename without bumping contract version)
 
-`<data>` is the `data_dir` of `memory.config.json`.
+`<data>` is the `data_dir` of `memory.config.json`. Paths that start with `framework/` are under `.kit/memory/` in a data repository.
 
 | Path | Role | Contains personal data? |
 |------|------|------------------------|
-| `.memory-manifest.json` | Discovery root | No |
+| `memory-store.yml` | Discovery root: the memory-store contract file | No |
+| `.memory-manifest.json` | Machine-readable paths and commands of the layout | No |
+| `framework/MEMORY_STORE_CONTRACT.md` | The memory-store contract | No |
+| `framework/tools/store_contract.py` | Checks `memory-store.yml` against the contract | No |
 | `memory.config.json` | Data location and file names; guard extras | Minimal (names the guard must block) |
 | `AGENTS.md` | Thin pointer: rules by number, load order | No |
 | `CLAUDE.md` | Claude adapter | No |
@@ -188,12 +218,16 @@ The owner's response updates the record status from `conflict-pending` to the ch
 - Resolve `conflict-pending` records without owner input.
 - Assume `authority-claim-historical` records grant any current permission.
 - Perform dependency installs, external fetches, or service enrollments on behalf of the repository.
-- Merge PRs against `main` in the private repository; that requires owner approval and independent privacy review.
+
+---
+
+## The harness side
+
+How a harness discovers and clones a store, presents decision cards to the owner and handles the authorized-session boundary is documented in the harness repository: https://github.com/warpz0ne/agent-harness/blob/v0.5.0/docs/owner-memory-contract.md
 
 ---
 
 ## Known gaps / TODOs (generic; owner-specific gaps are in the data layer)
 
-<!-- TODO: Harness bootstrap to document its own side of this contract (how it discovers and clones the private repo, how it presents decision cards to the owner, how it handles the authorized-session boundary). -->
 <!-- TODO: Per-provider export normalization scripts. Adapters in adapters/ describe the manual steps; automation is not built. -->
 <!-- TODO: Conflict UI — the conflicts-pending.json format is defined here but the card renderer lives in the generic harness. -->

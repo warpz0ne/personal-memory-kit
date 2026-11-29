@@ -1,0 +1,8 @@
+# Gate files: a change here always needs the owner's approval (turn on "Require review from Code Owners" in the ruleset).
+{% if merge_policy == 'cautious' -%}
+# The merge policy is cautious, so the owner also approves every other change. The last matching line wins, so this line comes first.
+* {{ owner_handle }}
+{% endif -%}
+/.kit/ {{ owner_handle }}
+/.github/ {{ owner_handle }}
+/memory-store.yml {{ owner_handle }}

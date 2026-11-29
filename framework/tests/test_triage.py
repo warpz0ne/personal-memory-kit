@@ -121,5 +121,8 @@ class Configured(unittest.TestCase):
         if "inbox_triage" not in cfg["files"]: self.skipTest("no inbox_triage key")
         p = config.path("inbox_triage", cfg)
         if not os.path.isfile(p): self.skipTest("no inbox triage data file")
+        with open(p, encoding="utf-8") as f: raw = json.load(f)
+        if not raw.get("rules") and not raw.get("scope", {}).get("enabled"):
+            self.skipTest("inbox triage file is the unconfigured starter placeholder")
         doc, errs = triage.check_path(p)
         self.assertEqual(errs, [], "\n".join(errs))

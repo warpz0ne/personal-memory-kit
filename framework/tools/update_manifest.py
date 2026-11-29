@@ -6,7 +6,10 @@ Run from the repository root:
 
 Tracked set: every file version control knows about or would add (tracked files plus new files that are
 not ignored), framework and data alike, except the manifest itself. Nothing needs editing here when a
-file is added. Outside a version-controlled checkout, every file under the root is used instead
+file is added. Gitlinks (submodule entries such as .kit/memory) and anything under .kit/ are left out: a pinned
+kit is verified by its commit, not by this file. Anything under .github/ is left out too: workflow files are gate
+files that only change with the owner's code-owner approval, and leaving them out lets an automated action-version
+bump (Dependabot) pass the manifest check without a hand-regenerated manifest. Outside a version-controlled checkout, every file under the root is used instead
 (hidden directories and __pycache__ skipped). The root and the manifest name come from tools/config.py.
 """
 import hashlib, os, subprocess, sys
@@ -20,6 +23,23 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
+GITLINK_MODE = 14 << 12          # git's octal mode 16 followed by four zeros: a submodule entry
+
+def gitlinks(root):
+    """Root-relative paths of submodule entries (git gitlink mode); empty outside a git checkout."""
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", "-s", "-z"], capture_output=True, check=True).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    links = []
+    for rec in out.split("\0"):
+        info, _, rel = rec.partition("\t")
+        if rel and int(info.split()[0], 8) == GITLINK_MODE: links.append(rel)
+    return links
+
+def _skipped(rel, links):
+    return (rel in (".kit", ".github") or rel.startswith((".kit/", ".github/")) or any(rel == g or rel.startswith(g + "/") for g in links))
+
 def tracked_files(root):
     """Root-relative paths (forward slashes), sorted."""
     try:
@@ -31,7 +51,8 @@ def tracked_files(root):
         for d, dirs, names in os.walk(root):
             dirs[:] = [x for x in dirs if not x.startswith(".") and x != "__pycache__"]
             files += [os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/") for n in names]
-    return sorted(f for f in files if os.path.isfile(os.path.join(root, f)))
+    links = gitlinks(root)
+    return sorted(f for f in files if not _skipped(f, links) and os.path.isfile(os.path.join(root, f)))
 
 def main():
     root = config.root()

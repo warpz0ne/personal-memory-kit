@@ -1,0 +1,46 @@
+name: store-contract
+# Reusable workflow for a memory store repository, including a bring-your-own store that does not use this kit's
+# starter. It checks that the store's memory-store.yml meets the memory-store contract (framework/MEMORY_STORE_CONTRACT.md)
+# and that the declared search command runs and exits 0. Call it with:
+#   jobs:
+#     store-contract:
+#       uses: warpz0ne/personal-memory-kit/.github/workflows/store-contract.yml@v1.1.0
+# The probe prints only an exit code and a line count, never search output.
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        type: string
+        default: "3.12"
+      kit_ref:
+        # The contract tooling to check with. Defaults to this release's own tag so a pinned call is reproducible.
+        # test_release_consistency fails if this differs from the newest CHANGELOG heading, so bump it each release.
+        type: string
+        default: "v1.1.0"
+      probe:
+        type: string
+        default: "example"
+permissions:
+  contents: read
+jobs:
+  store-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: warpz0ne/personal-memory-kit
+          ref: ${{ inputs.kit_ref }}
+          path: .contract-kit
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Check memory-store.yml against the contract
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: python3 .contract-kit/framework/tools/store_contract.py check --root . --probe "$PROBE"

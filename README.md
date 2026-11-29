@@ -9,12 +9,17 @@ This repository is the **framework** (schema, tools, rules, tests, a privacy gat
 You need `git`, Python 3.9+ and [copier](https://copier.readthedocs.io) 9 or newer.
 
 ```bash
-copier copy --trust --vcs-ref v1.0.0 gh:warpz0ne/personal-memory-kit my-memory
+copier copy --trust --vcs-ref v1.1.0 gh:warpz0ne/personal-memory-kit my-memory
 cd my-memory
 python3 .kit/memory/framework/tools/graphlib.py check      # validates the (empty) data
+python3 .kit/memory/framework/tools/store_contract.py check --root . --probe example
 ```
 
-You get a new repository with `data/` (empty skeleton), `memory.config.json`, thin pointer files for your assistants, a privacy-gate workflow and the kit as a pinned submodule at `.kit/memory`. `--trust` lets Copier run its three setup tasks (`git init`, `git submodule add`, checkout of the tag); read `copier.yml` first if you like.
+Copier asks for `owner_handle` (the GitHub user or team that owns the gate files, such as `@example-org`), `merge_policy` (`cautious` or `auto_on_green`) and `repo_url` (optional), as well as `owner_label` and `kit_ref`.
+
+You get a new repository with `data/` (empty skeleton), `memory.config.json`, `memory-store.yml`, `.github/CODEOWNERS`, `.memory-manifest.json`, thin pointer files for your assistants, a `ci` workflow, a privacy-gate workflow and the kit as a pinned submodule at `.kit/memory`. `--trust` lets Copier run its setup tasks (`git init`, `git submodule add -b stable`, checkout of the tag, and generating `MANIFEST.sha256`); read `copier.yml` first if you like.
+
+The `stable` branch of this kit moves only to release tags. The starter adds the submodule with `git submodule add -b stable https://github.com/warpz0ne/personal-memory-kit .kit/memory` and checks out the release tag, so Dependabot opens a bump pull request only when a release lands.
 
 Then create a GitHub repository for it as **private** and push. Point your assistant at `AGENTS.md` (Claude Code reads `CLAUDE.md`, Codex reads `AGENTS.md`, Gemini CLI uses `.gemini/settings.json`).
 
@@ -27,7 +32,7 @@ python3 .kit/memory/framework/tools/graphlib.py upcoming 180
 
 The tools find your data by `MEMORY_ROOT`, else by the nearest `memory.config.json` at or above the current directory (outside the kit). Docs inside `framework/` write paths as `framework/tools/...`; in a data repository prefix them with `.kit/memory/`.
 
-**Updating** = bumping the submodule to a newer tag (`git -C .kit/memory fetch --tags && git -C .kit/memory checkout vX.Y.Z`, then commit). The starter's Dependabot config opens that pull request weekly. Nothing in the kit is copied into your repository, so there is nothing to drift.
+**Updating** = bumping the submodule to a newer tag (`git -C .kit/memory fetch --tags && git -C .kit/memory checkout vX.Y.Z`, then commit). The starter's Dependabot config opens that pull request when a release lands on the `stable` branch. Nothing in the kit is copied into your repository, so there is nothing to drift.
 
 ## The example data
 
@@ -55,9 +60,17 @@ The `data/` directory and `memory.config.json` at the root of this repository ar
 
 The identifier scan (`framework/tools/graphlib.py check`) and the export guard catch common identifiers. They are a seatbelt, not a guarantee.
 
+## The memory-store contract
+
+A memory store is a repository with a `memory-store.yml` at its root. The file names the search command, says that every change is a pull request, requires the checks `ci` and `privacy-review`, sets the merge policy and lists the gate paths (`.kit/**`, `.github/**` and `memory-store.yml`) whose changes always need the owner's approval. The contract is in `framework/MEMORY_STORE_CONTRACT.md` and its version is in `contracts.json`. A store built with the starter meets it already. A store you built yourself proves that it does by calling the reusable workflow `.github/workflows/store-contract.yml`, which runs `framework/tools/store_contract.py`. The harness-facing description is `framework/HARNESS_CONTRACT.md`.
+
 ## Privacy gate
 
-`.github/workflows/privacy-gate.yml` is a reusable workflow. Your data repository calls it (the starter sets this up): a pull request passes only when an independent agent has recorded an approving privacy verdict for the exact head commit. See `framework/tools/privacy_gate.py` and `framework/checklists/PRIVACY-REVIEW.md`.
+`.github/workflows/privacy-gate.yml` is a reusable workflow. Your data repository calls it (the starter sets this up): a pull request passes only when an independent agent has recorded an approving privacy verdict for the exact head commit. The gate always runs from the default branch, so the caller must trigger it on `pull_request_target` and `issue_comment`, and it never checks out or runs pull-request code. See `framework/tools/privacy_gate.py` and `framework/checklists/PRIVACY-REVIEW.md`.
+
+## Checks for a data repository
+
+`.github/workflows/data-checks.yml` is a reusable workflow that the starter's `ci` job calls. It runs the kit's tests, the graph check, the sensitive-category policy check, the recall eval, the store contract check and the integrity manifest check against your data.
 
 ## Layout
 
@@ -66,6 +79,8 @@ The identifier scan (`framework/tools/graphlib.py check`) and the export guard c
 | `framework/` | Tools, tests, schema, design docs, checklists, adapters. Generic; never put a name or personal value here |
 | `starter/`, `copier.yml` | The Copier template that creates your private data repository |
 | `.github/workflows/privacy-gate.yml` | Reusable privacy gate for data repositories |
+| `.github/workflows/data-checks.yml`, `.github/workflows/store-contract.yml` | Reusable checks for data repositories and for bring-your-own stores |
+| `contracts.json` | The memory-store contract version this kit provides |
 | `data/`, `memory.config.json` | The synthetic example |
 | `AGENTS.md`, `CLAUDE.md` | For agents working on the kit itself |
 

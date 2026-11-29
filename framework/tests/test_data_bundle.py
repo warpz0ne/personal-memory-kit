@@ -71,7 +71,7 @@ class Pointers(unittest.TestCase):
         t = read(agents)
         self.assertIn("AGENTS-BASE.md", t); self.assertIn("grants_authority", t); self.assertIn("Load order", t)
         self.assertIn(CFG["files"]["owner_rules"], t)
-        for n in range(1, 11): self.assertRegex(t, r"(?m)^%d\. \*\*" % n)
+        # The rules themselves live once, in AGENTS-BASE.md; a root entry point may point to them instead of restating them.
 
 
 @unittest.skipUnless(config.has_data(CFG), "data directory is empty or absent")

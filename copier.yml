@@ -1,6 +1,6 @@
-# Copier template: a new PRIVATE data repository that pins this kit as a submodule at .kit/memory.
-#   copier copy --trust --vcs-ref v1.0.0 gh:warpz0ne/personal-memory-kit my-memory
-# --trust is needed for the _tasks below (git init, git submodule add). Nothing else is run.
+# Copier template: a new PRIVATE data repository (a memory store) that pins this kit as a submodule at .kit/memory.
+#   copier copy --trust --vcs-ref v1.1.0 gh:warpz0ne/personal-memory-kit my-memory
+# --trust is needed for the _tasks below (git init, git submodule add, the manifest). Nothing else is run.
 _subdirectory: starter
 _min_copier_version: "9.0.0"
 
@@ -9,12 +9,38 @@ owner_label:
   help: How documents and messages refer to the person the memory is about
   default: the owner
 
+owner_handle:
+  type: str
+  help: GitHub user or team that owns the gate files and approves changes to them, for example @example-org
+  placeholder: "@example-org"
+  validator: >-
+    {%- set h = owner_handle | default('', true) -%}
+    {%- set parts = h[1:].split('/') if h.startswith('@') else [] -%}
+    {%- set ok = parts | length in (1, 2) and h.isascii() and h|length <= 100 and parts[0] != '' and parts[0][0] != '-' and parts[0][-1] != '-' and parts[0].replace('-', '').isalnum() and (parts | length == 1 or (parts[1] != '' and parts[1].replace('-', '').replace('_', '').replace('.', '').isalnum())) -%}
+    {%- if not ok -%}The owner handle must be exactly one GitHub user or team and nothing else: @user, @org or @org/team-name, using only letters, digits and hyphens (a team name may also use underscores and dots), with no spaces, tabs, line breaks, comments or second owner.{%- endif -%}
+
+merge_policy:
+  type: str
+  help: "How record changes merge: cautious (owner approval plus checks) or auto_on_green (checks only; gate files still need the owner)"
+  choices:
+    - cautious
+    - auto_on_green
+  default: cautious
+
+repo_url:
+  type: str
+  help: URL of this memory store repository, if you already know it (may stay empty)
+  default: ""
+
 kit_ref:
   type: str
-  help: Tag of personal-memory-kit to pin as the submodule
-  default: v1.0.0
+  help: Tag of personal-memory-kit to pin as the submodule, for example v1.1.0
+  default: v1.1.0
+  validator: >-
+    {% if not (kit_ref.startswith('v') and kit_ref.count('.') == 2 and kit_ref[1:].replace('.', '').isdigit() and '..' not in kit_ref and not kit_ref.endswith('.')) %}kit_ref must be a release tag such as v1.1.0.{% endif %}
 
 _tasks:
   - ["sh", "-c", "[ -d .git ] || git init -b main"]
-  - ["sh", "-c", "[ -e .kit/memory/framework ] || git submodule add https://github.com/warpz0ne/personal-memory-kit .kit/memory"]
+  - ["sh", "-c", "[ -e .kit/memory/framework ] || git submodule add -b stable https://github.com/warpz0ne/personal-memory-kit .kit/memory"]
   - ["sh", "-c", "git -C .kit/memory checkout {{ kit_ref }} && git add .gitmodules .kit/memory"]
+  - ["sh", "-c", "[ ! -d .kit/memory/framework ] || { python3 .kit/memory/framework/tools/update_manifest.py && git add MANIFEST.sha256; }"]

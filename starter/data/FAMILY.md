@@ -10,6 +10,6 @@ Loaded only for tasks that need family or household data. Never copied into an a
 
 ## IDs & immigration (details in DOCUMENT_INDEX.md)
 
-Kind and expiry only. No numbers.
+Only the document type and expiry date. No numbers.
 
 ## Estate (masked summary only; rule 6)

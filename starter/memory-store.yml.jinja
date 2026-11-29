@@ -1,0 +1,9 @@
+# The memory-store contract file (contract 1). A harness reads this file first to learn how this store works.
+# Changes to this file always need the owner's approval (see gate_paths and .github/CODEOWNERS).
+# Contract text: .kit/memory/framework/MEMORY_STORE_CONTRACT.md
+contract: 1
+search: python3 .kit/memory/framework/tools/search.py query
+write: pull_request
+required_checks: [ci, privacy-review]
+merge: {{ merge_policy }}
+gate_paths: [.kit/**, .github/**, memory-store.yml]
