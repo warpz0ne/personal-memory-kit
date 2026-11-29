@@ -17,8 +17,8 @@
     "sensitive_policy": "SENSITIVE_POLICY.json",
     "eval_questions": "eval/QUESTIONS.jsonl"
   },
+  "root_entry_points": false,
   "pointer_files": [
-    "CLAUDE.md",
     "framework/adapters/openai.md",
     "framework/adapters/grok.md",
     "data/PROCESSES.md"

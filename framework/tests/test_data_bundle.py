@@ -67,6 +67,7 @@ class Pointers(unittest.TestCase):
         """When the framework sits inside a memory repository, the root entry points still tell any agent the rules."""
         agents = os.path.join(ROOT, "AGENTS.md")
         if ROOT == FRAMEWORK or not os.path.isfile(agents): self.skipTest("standalone framework: no root AGENTS.md")
+        if CFG.get("root_entry_points") is False: self.skipTest("root AGENTS.md is not a memory entry point (the kit's own example)")
         t = read(agents)
         self.assertIn("AGENTS-BASE.md", t); self.assertIn("grants_authority", t); self.assertIn("Load order", t)
         self.assertIn(CFG["files"]["owner_rules"], t)

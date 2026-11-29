@@ -6,16 +6,20 @@ files in it are called. Every tool resolves its paths through this module; none 
 
 Lookup order for the repository root (the directory that holds memory.config.json):
   1. the MEMORY_ROOT environment variable, if set;
-  2. the framework directory itself (standalone framework checkout);
-  3. its parent (framework/ inside a memory repository);
-  4. otherwise the framework directory, with the defaults below (an empty data directory is valid).
+  2. the nearest directory at or above the current working directory that holds memory.config.json and is not
+     inside the kit itself (so `python3 .kit/memory/framework/tools/X.py`, run from the root of a data repository
+     that pins this kit as a submodule, finds that data repository); the search stops at the filesystem root;
+  3. the framework directory itself (standalone framework checkout);
+  4. its parent (framework/ inside the kit: the kit's own synthetic example data);
+  5. otherwise the framework directory, with the defaults below (an empty data directory is valid).
 
 memory.config.json fields (all optional; defaults in DEFAULTS):
   data_dir               directory of the data layer, relative to the root
   owner_label            how documents and messages refer to the person the memory is about
   files                  names of the data files, relative to data_dir (keys in DEFAULTS["files"])
   pointer_files          root-relative files that must point at the ethos section and not copy it
-  generic_root_files     root-relative files outside the framework that the guard test scans as well
+  root_entry_points      false: the root AGENTS.md is not a memory entry point, so the guard test skips its checks
+  generic_root_files    root-relative files outside the framework that the guard test scans as well
   allowed_email_literals address-shaped strings the raw-email check ignores (e.g. a role address of a product)
   private_tokens_extra   extra names the framework guard test must never find in a framework file
   manifest               name of the checksum file, relative to the root
@@ -59,10 +63,33 @@ DEFAULTS = {
     "stale_after_days": {"semantic": 365, "rule": 365},
 }
 
+def _kit_dir():
+    """The kit root: the parent of framework/ when it holds the example config, else the framework directory."""
+    parent = os.path.dirname(FRAMEWORK_DIR)
+    if os.path.basename(FRAMEWORK_DIR) == "framework" and os.path.isfile(os.path.join(parent, CONFIG_NAME)): return parent
+    return FRAMEWORK_DIR
+
+def _inside_kit(d):
+    kit = os.path.realpath(_kit_dir())
+    d = os.path.realpath(d)
+    return d == kit or d.startswith(kit + os.sep)
+
+def _from_cwd():
+    """Nearest directory at or above the working directory with memory.config.json, outside the kit; else None."""
+    try: d = os.path.abspath(os.getcwd())
+    except OSError: return None
+    while True:
+        if os.path.isfile(os.path.join(d, CONFIG_NAME)) and not _inside_kit(d): return d
+        up = os.path.dirname(d)
+        if up == d: return None
+        d = up
+
 def root():
     """The repository root: where memory.config.json is, or the framework directory when there is none."""
     env = os.environ.get("MEMORY_ROOT")
     if env: return os.path.abspath(env)
+    found = _from_cwd()
+    if found: return found
     for cand in (FRAMEWORK_DIR, os.path.dirname(FRAMEWORK_DIR)):
         if os.path.isfile(os.path.join(cand, CONFIG_NAME)): return cand
     return FRAMEWORK_DIR

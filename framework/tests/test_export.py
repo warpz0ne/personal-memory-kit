@@ -28,9 +28,9 @@ class Export(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 target = os.path.join(t, "framework-export")
                 code = ex.export(target, out=log.append)
+                self.assertEqual(code, 0, "\n".join(log))
                 names = set(os.listdir(target))
         finally: ex.tracked_files = real
-        self.assertEqual(code, 0, "\n".join(log))
         self.assertIn("tools", names); self.assertIn("tests", names); self.assertIn(config.CONFIG_NAME, names)
         self.assertNotIn("framework", names); self.assertNotIn(".git", names)
         self.assertNotIn("AGENTS.md", names)                  # root pointer files of the memory repository stay behind

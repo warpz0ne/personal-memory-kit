@@ -1,0 +1,20 @@
+# Copier template: a new PRIVATE data repository that pins this kit as a submodule at .kit/memory.
+#   copier copy --trust --vcs-ref v1.0.0 gh:warpz0ne/personal-memory-kit my-memory
+# --trust is needed for the _tasks below (git init, git submodule add). Nothing else is run.
+_subdirectory: starter
+_min_copier_version: "9.0.0"
+
+owner_label:
+  type: str
+  help: How documents and messages refer to the person the memory is about
+  default: the owner
+
+kit_ref:
+  type: str
+  help: Tag of personal-memory-kit to pin as the submodule
+  default: v1.0.0
+
+_tasks:
+  - ["sh", "-c", "[ -d .git ] || git init -b main"]
+  - ["sh", "-c", "[ -e .kit/memory/framework ] || git submodule add https://github.com/warpz0ne/personal-memory-kit .kit/memory"]
+  - ["sh", "-c", "git -C .kit/memory checkout {{ kit_ref }} && git add .gitmodules .kit/memory"]

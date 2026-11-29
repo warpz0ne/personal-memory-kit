@@ -17,4 +17,4 @@ jobs:
           persist-credentials: false
       - name: Memory recall eval (recall, stale-answer rate, leaks)
         # Raise --min-recall as the store and the question set mature. Leaks must stay 0.
-        run: python3 framework/tools/memeval.py --min-recall 0.8 --max-stale-rate 0.1 --max-leaks 0
+        run: python3 .kit/memory/framework/tools/memeval.py --min-recall 0.8 --max-stale-rate 0.1 --max-leaks 0

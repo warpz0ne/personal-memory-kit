@@ -18,4 +18,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Stale report (ids and counts only) into the job summary
-        run: python3 framework/tools/stale_report.py --stdout >> "$GITHUB_STEP_SUMMARY"
+        run: python3 .kit/memory/framework/tools/stale_report.py --stdout >> "$GITHUB_STEP_SUMMARY"
