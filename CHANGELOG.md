@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.1
+A patch for stores that use the kit as a submodule.
+
+- Contract change: none (`memory_store` stays 1.0).
+- The framework text no longer names the kit's own GitHub owner. The reusable-workflow example uses `<kit-owner>/personal-memory-kit`, and the harness contract points at the agent-harness document by name. A store whose private-name list includes that owner's handle no longer fails the framework guard and the export test.
+- `test_standalone_kit_uses_example_data` skips when the kit sits inside a memory store at `.kit/memory`, where it is not standalone.
+- The starter README no longer links the kit by its GitHub owner (the address is in `.gitmodules`), so a store that lists README.md among its generic root files passes the guard.
+- Pins move to `v1.1.1`.
+
+Migration: bump the `.kit/memory` submodule to `v1.1.1` and regenerate `MANIFEST.sha256`; nothing else changes.
+
 ## v1.1.0
 
 - Contract change: `memory_store` 1.0 is introduced in the new root file `contracts.json`. The contract text is `framework/MEMORY_STORE_CONTRACT.md`. `framework/HARNESS_CONTRACT.md` moves to version 3.0.0.

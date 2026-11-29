@@ -1,5 +1,5 @@
 # Copier template: a new PRIVATE data repository (a memory store) that pins this kit as a submodule at .kit/memory.
-#   copier copy --trust --vcs-ref v1.1.0 gh:warpz0ne/personal-memory-kit my-memory
+#   copier copy --trust --vcs-ref v1.1.1 gh:warpz0ne/personal-memory-kit my-memory
 # --trust is needed for the _tasks below (git init, git submodule add, the manifest). Nothing else is run.
 _subdirectory: starter
 _min_copier_version: "9.0.0"
@@ -34,10 +34,10 @@ repo_url:
 
 kit_ref:
   type: str
-  help: Tag of personal-memory-kit to pin as the submodule, for example v1.1.0
-  default: v1.1.0
+  help: Tag of personal-memory-kit to pin as the submodule, for example v1.1.1
+  default: v1.1.1
   validator: >-
-    {% if not (kit_ref.startswith('v') and kit_ref.count('.') == 2 and kit_ref[1:].replace('.', '').isdigit() and '..' not in kit_ref and not kit_ref.endswith('.')) %}kit_ref must be a release tag such as v1.1.0.{% endif %}
+    {% if not (kit_ref.startswith('v') and kit_ref.count('.') == 2 and kit_ref[1:].replace('.', '').isdigit() and '..' not in kit_ref and not kit_ref.endswith('.')) %}kit_ref must be a release tag such as v1.1.1.{% endif %}
 
 _tasks:
   - ["sh", "-c", "[ -d .git ] || git init -b main"]

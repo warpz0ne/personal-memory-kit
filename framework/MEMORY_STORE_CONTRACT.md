@@ -51,7 +51,7 @@ A store that does not use the kit's starter proves compliance in its own reposit
 ```yaml
 jobs:
   store-contract:
-    uses: warpz0ne/personal-memory-kit/.github/workflows/store-contract.yml@v1.1.0
+    uses: <kit-owner>/personal-memory-kit/.github/workflows/store-contract.yml@v1.1.1
 ```
 
 The workflow checks out the store and this kit, and runs `python3 framework/tools/store_contract.py check --root . --probe example`. The check fails when `memory-store.yml` is missing or breaks any rule above, and when the search command, run with the probe query, does not exit with code 0. The probe prints only the exit code and the number of output lines, never the output itself. The check exits with 0 when the store complies, 1 when it does not, and 2 on a usage error. A harness may run the same command locally before it trusts a store.

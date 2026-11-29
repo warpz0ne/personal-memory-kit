@@ -2,7 +2,7 @@ name: privacy-gate
 # Reusable workflow for a private data repository that pins this kit at .kit/memory. Call it with:
 #   jobs:
 #     privacy-gate:
-#       uses: warpz0ne/personal-memory-kit/.github/workflows/privacy-gate.yml@v1.1.0
+#       uses: warpz0ne/personal-memory-kit/.github/workflows/privacy-gate.yml@v1.1.1
 # on pull_request_target and issue_comment (never on pull_request), and grant the caller permissions below (a called
 # workflow can only narrow them). This job checks out the repository's DEFAULT BRANCH, never the pull request, so the
 # gate and the policy check always come from the default branch and a pull request cannot change how it is judged.

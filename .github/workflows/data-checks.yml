@@ -4,7 +4,7 @@ name: data-checks
 # memory-store contract (including a run of the declared search command) and the integrity manifest. Call it with:
 #   jobs:
 #     data-checks:
-#       uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@v1.1.0
+#       uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@v1.1.1
 # Nothing here prints data contents; the tools print verdicts, counts and file names.
 on:
   workflow_call:

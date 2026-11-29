@@ -2,7 +2,7 @@
 
 **Keep this repository PRIVATE.** It will hold personal data.
 
-It holds only your data (`data/`), `memory.config.json` and a few small files that describe the store. The framework (rules, schema, tools) is the pinned submodule `.kit/memory` ([personal-memory-kit](https://github.com/warpz0ne/personal-memory-kit)).
+It holds only your data (`data/`), `memory.config.json` and a few small files that describe the store. The framework (rules, schema, tools) is the pinned submodule `.kit/memory` (personal-memory-kit; its address is in `.gitmodules`).
 
 ```bash
 git submodule update --init                              # after cloning

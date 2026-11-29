@@ -4,7 +4,7 @@ name: store-contract
 # and that the declared search command runs and exits 0. Call it with:
 #   jobs:
 #     store-contract:
-#       uses: warpz0ne/personal-memory-kit/.github/workflows/store-contract.yml@v1.1.0
+#       uses: warpz0ne/personal-memory-kit/.github/workflows/store-contract.yml@v1.1.1
 # The probe prints only an exit code and a line count, never search output.
 on:
   workflow_call:
@@ -16,7 +16,7 @@ on:
         # The contract tooling to check with. Defaults to this release's own tag so a pinned call is reproducible.
         # test_release_consistency fails if this differs from the newest CHANGELOG heading, so bump it each release.
         type: string
-        default: "v1.1.0"
+        default: "v1.1.1"
       probe:
         type: string
         default: "example"
