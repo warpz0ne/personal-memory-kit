@@ -1,0 +1,10 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: warpz0ne/personal-memory-kit/.github/workflows/data-checks.yml@{{ kit_ref }}

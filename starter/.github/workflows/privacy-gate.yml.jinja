@@ -1,11 +1,17 @@
 name: privacy-gate
+# This workflow runs on pull_request_target and issue_comment so that it always runs the version on the default
+# branch. The called job never checks out or runs pull-request code: it checks out the default branch and only reads
+# the pull request and its comments through the GitHub API. The gate sets the `privacy-review` commit status
+# that the ruleset requires.
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
 permissions:
   contents: read
   pull-requests: read
+  issues: read
   statuses: write
 jobs:
   privacy-gate:

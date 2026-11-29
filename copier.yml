@@ -1,6 +1,6 @@
-# Copier template: a new PRIVATE data repository that pins this kit as a submodule at .kit/memory.
-#   copier copy --trust --vcs-ref v1.0.0 gh:warpz0ne/personal-memory-kit my-memory
-# --trust is needed for the _tasks below (git init, git submodule add). Nothing else is run.
+# Copier template: a new PRIVATE data repository (a memory store) that pins this kit as a submodule at .kit/memory.
+#   copier copy --trust --vcs-ref v1.1.0 gh:warpz0ne/personal-memory-kit my-memory
+# --trust is needed for the _tasks below (git init, git submodule add, the manifest). Nothing else is run.
 _subdirectory: starter
 _min_copier_version: "9.0.0"
 
@@ -9,12 +9,33 @@ owner_label:
   help: How documents and messages refer to the person the memory is about
   default: the owner
 
+owner_handle:
+  type: str
+  help: GitHub user or team that owns the gate files and approves changes to them, for example @example-org
+  placeholder: "@example-org"
+  validator: >-
+    {% if not owner_handle or not owner_handle.startswith('@') or owner_handle|length < 2 or ' ' in owner_handle %}The owner handle is required and must start with @, for example @example-org.{% endif %}
+
+merge_policy:
+  type: str
+  help: "How record changes merge: cautious (owner approval plus checks) or auto_on_green (checks only; gate files still need the owner)"
+  choices:
+    - cautious
+    - auto_on_green
+  default: cautious
+
+repo_url:
+  type: str
+  help: URL of this memory store repository, if you already know it (may stay empty)
+  default: ""
+
 kit_ref:
   type: str
   help: Tag of personal-memory-kit to pin as the submodule
-  default: v1.0.0
+  default: v1.1.0
 
 _tasks:
   - ["sh", "-c", "[ -d .git ] || git init -b main"]
-  - ["sh", "-c", "[ -e .kit/memory/framework ] || git submodule add https://github.com/warpz0ne/personal-memory-kit .kit/memory"]
+  - ["sh", "-c", "[ -e .kit/memory/framework ] || git submodule add -b stable https://github.com/warpz0ne/personal-memory-kit .kit/memory"]
   - ["sh", "-c", "git -C .kit/memory checkout {{ kit_ref }} && git add .gitmodules .kit/memory"]
+  - ["sh", "-c", "[ ! -d .kit/memory/framework ] || { python3 .kit/memory/framework/tools/update_manifest.py && git add MANIFEST.sha256; }"]

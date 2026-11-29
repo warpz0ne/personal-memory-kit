@@ -1,0 +1,22 @@
+{
+  "_comment": "Discovery file for a generic harness. It holds paths and commands only, no personal data.",
+  "contract_version": "3.0.0",
+  "schema_version": "1.1",
+  "repo": {{ repo_url | tojson }},
+  "layout": {
+    "framework_dir": ".kit/memory/framework",
+    "store_file": "memory-store.yml",
+    "config_file": "memory.config.json",
+    "manifest_file": "MANIFEST.sha256"
+  },
+  "entrypoints": {
+    "agents": "AGENTS.md",
+    "rules": ".kit/memory/framework/AGENTS-BASE.md",
+    "contract": ".kit/memory/framework/HARNESS_CONTRACT.md",
+    "store_contract": ".kit/memory/framework/MEMORY_STORE_CONTRACT.md",
+    "search": "python3 .kit/memory/framework/tools/search.py query",
+    "health": "python3 -m unittest discover -s .kit/memory/framework/tests",
+    "store_check": "python3 .kit/memory/framework/tools/store_contract.py check --root .",
+    "update_manifest": "python3 .kit/memory/framework/tools/update_manifest.py"
+  }
+}
