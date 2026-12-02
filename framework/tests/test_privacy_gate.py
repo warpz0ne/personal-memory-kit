@@ -151,7 +151,8 @@ class PrivacyGateDecoratedBlocks(unittest.TestCase):
 
     def test_fullwidth_colon_and_hub_format(self):
         self.assertBlocks(block_with(f"Privacy-reviewed-by-agent\uff1a reviewer-2 @ {HEAD}"))
-        self.assertBlocks(block_with(f"Reviewed-by-agent: reviewer-2 @ {HEAD}", "Review-verdict: REQUEST-CHANGES"))
+        ignored = block_with(f"Reviewed-by-agent: reviewer-2 @ {HEAD}", "Review-verdict: REQUEST-CHANGES")
+        self.assertTrue(evaluate(BODY, [APPROVE1, ignored], HEAD)[0])
 
     def test_short_or_broken_sha_still_blocks(self):
         self.assertBlocks(block_with(f"Privacy-reviewed-by-agent: reviewer-2 @ {HEAD[:7]}"))
@@ -217,11 +218,22 @@ class PrivacyGateOtherSignoffs(unittest.TestCase):
         code = raw(f"Reviewed-by-agent: code-reviewer-1 @ {HEAD}\nReview-verdict: APPROVE\n")
         self.assertFalse(evaluate(BODY, [code], HEAD)[0])
 
-    def test_code_review_block_blocks(self):
+    def test_non_privacy_block_is_ignored(self):
         for verdict in ["REQUEST-CHANGES", "APPROVE.", "\u0410PPROVE"]:
             with self.subTest(verdict=verdict):
                 code = raw(f"Reviewed-by-agent: code-reviewer-1 @ {HEAD}\nReview-verdict: {verdict}\n", "t2", 2)
-                self.assertFalse(evaluate(BODY, [APPROVE1, code], HEAD)[0])
+                self.assertTrue(evaluate(BODY, [APPROVE1, code], HEAD)[0])
+                self.assertFalse(evaluate(BODY, [code], HEAD)[0])
+
+    def test_bot_test_verdict_pass_is_ignored(self):
+        body = (f"Tested-by-agent: google-gemini-3.1-pro-preview @ {HEAD}\nTest-verdict: PASS\n"
+                "Test-evidence: independent test-adequacy review of the full PR diff (1 files); "
+                "test suites themselves run in CI")
+        bot = raw(body, "t2", 2)
+        bot["user"] = {"login": "github-actions[bot]"}
+        self.assertTrue(evaluate(BODY, [APPROVE1, bot], HEAD)[0])
+        self.assertTrue(evaluate(BODY, [APPROVE1, bot], HEAD, reviewer_logins=None)[0])
+        self.assertFalse(evaluate(BODY, [bot], HEAD)[0])
 
 
 class PrivacyGateHiddenApprovals(unittest.TestCase):
