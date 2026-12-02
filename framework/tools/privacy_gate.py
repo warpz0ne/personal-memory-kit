@@ -18,15 +18,15 @@ Rules (fail closed):
   inside list items), 4-space indented code and anything after a `<!--` (anywhere in a line) up to the
   next `-->` never approve;
 - blocking is read from the whole normalised text, hidden parts included: a comment concerns the head
-  if it has any field (name and value separated by a colon, `=`, an em dash, an en dash or a hyphen
-  with spaces around it, anywhere in a line) whose
-  normalised name ends in `reviewedbyagent` or `verdict` (so `Privacy reviewed by agent`,
-  `Review-verdict` and the like all count) and it names the head by the full sha or a hex prefix of 7 or more characters; every such
-  comment that is not a clean APPROVE blocks, for every agent it names or as an unidentified comment
-  (delete it to clear it);
-- other sign-offs whose field names do not start with `privacy` (for example a code review's
-  `Reviewed-by-agent:` / `Review-verdict: APPROVE`) are ignored while every such verdict is exactly
-  `APPROVE`; any other value blocks, and they never count as a privacy approval;
+  if it has any privacy field (name and value separated by a colon, `=`, an em dash, an en dash or a
+  hyphen with spaces around it, anywhere in a line) whose normalised name ends in `privacyreviewedbyagent` or
+  `privacyverdict` (so `Privacy reviewed by agent` and the like count) and it
+  names the head by the full sha or a hex prefix of 7 or more characters; every such comment that is
+  not a clean APPROVE blocks, for every agent it names or as an unidentified comment (delete it to
+  clear it);
+- only privacy comments are parsed: fields whose names are not privacy fields (for example
+  `Test-verdict: PASS`, `Tested-by-agent:`, `Review-verdict:`, `Reviewed-by-agent:`) are ignored. They
+  never approve and never block, whatever their value;
 - a clean APPROVE has exactly one `Privacy-reviewed-by-agent: <id> @ <full head sha>` line and exactly
   one `Privacy-verdict: APPROVE` line (case-insensitive, emphasis allowed), nothing else of either kind;
 - a comment that has been edited counts as blocking: post a new comment instead of editing one;
@@ -198,8 +198,9 @@ def _names_head(text, head_sha):
 def _comment_verdicts(comment, head_sha):
     """Return [(agent, is_clean_approve)] for this comment on head_sha, or [] if it does not concern it.
 
-    A comment concerns the head if it has a review or verdict field (any field name ending in
-    'reviewedbyagent' or 'verdict' after normalisation) and names the head (full sha or a 7+ prefix).
+    A comment concerns the head if it has a privacy review or verdict field (a field name ending in
+    'privacyreviewedbyagent' or 'privacyverdict' after normalisation) and names the head
+    (full sha or a 7+ prefix).
     Only an exactly formed comment approves; anything else that concerns the head blocks."""
     body = comment.get("body", "")
     strict = [_field(l) for l in _lines(body, keep_indented=False)]
@@ -213,23 +214,17 @@ def _comment_verdicts(comment, head_sha):
         return []
     if not _names_head(full, head_sha):
         return []
-    # Other sign-offs (for example a code review's `Reviewed-by-agent:` / `Review-verdict: APPROVE`) are
-    # ignored only while every one of their verdicts is exactly APPROVE; any other value blocks.
-    reviews = [v for k, v in all_reviews if k.startswith("privacy")]
-    verdicts = [v for k, v in all_verdicts if k.startswith("privacy")]
-    other_verdicts = [v for k, v in all_verdicts if not k.startswith("privacy")]
-    other_block = any(v.strip().upper() != "APPROVE" for v in other_verdicts)
-    if not (reviews or verdicts) and not other_block:
-        return []
+    # Only privacy review fields count. Other sign-offs (`Test-verdict`, `Tested-by-agent`,
+    # `Review-verdict`, `Reviewed-by-agent`, ...) are ignored: they never approve and never block.
+    # The name is the whole text before the separator, so leading prose is allowed: match the suffix.
+    reviews = [v for k, v in all_reviews if k.endswith("privacyreviewedbyagent")]
+    verdicts = [v for k, v in all_verdicts if k.endswith("privacyverdict")]
     if not (reviews or verdicts):
-        other = [v for k, v in all_reviews if not k.startswith("privacy")]
-        agent = _agent_id(other[0].partition("@")[0]) if other else None
-        return [(agent or f"unidentified-comment-{comment.get('id')}", False)]
+        return []
     s_reviews = [v for k, v in strict if k == "privacyreviewedbyagent"]
     s_verdicts = [v for k, v in strict if k == "privacyverdict"]
     agent, clean = None, False
-    if (len(reviews) == 1 and len(s_reviews) == 1 and len(verdicts) == 1 and len(s_verdicts) == 1
-            and not other_block):
+    if len(reviews) == 1 and len(s_reviews) == 1 and len(verdicts) == 1 and len(s_verdicts) == 1:
         name, at, rest = s_reviews[0].partition("@")
         agent = _agent_id(name)
         edited = (comment.get("updated_at") or "") != (comment.get("created_at") or "")
@@ -239,7 +234,7 @@ def _comment_verdicts(comment, head_sha):
         return [(agent, True)]
     # A blocking comment blocks for every agent it names, so one agent's later APPROVE cannot clear
     # another agent's block written in the same comment.
-    named = {_agent_id(v.partition("@")[0]) for v in reviews + ([v for k, v in all_reviews] if other_block else [])}
+    named = {_agent_id(v.partition("@")[0]) for v in reviews}
     named.discard(None)
     return [(a, False) for a in sorted(named)] or [(f"unidentified-comment-{comment.get('id')}", False)]
 
