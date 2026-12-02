@@ -15,6 +15,14 @@ python3 framework/tools/search.py query "briefing" --class rule --json
 python3 framework/tools/search.py build | status
 ```
 
+`tools/memory.py` is a thin wrapper that reads as `memory search "<words>"`. It delegates to `search.py` and adds no logic: `search` is `query` with every flag above (`--as-of`, `--max-tier`, `--category`, `--entity`, `--expand`, `--class`, `--include-superseded`, `--limit`, `--json`), `build` and `status` pass through, and exit codes are the same (0 ok, 2 on a usage or value error). It finds the store the same way.
+
+```bash
+python3 framework/tools/memory.py search "where did the owner work" --as-of 2020-05-01
+python3 framework/tools/memory.py build
+python3 framework/tools/memory.py status
+```
+
 ## The index
 
 - Lives at `search_index` in `memory.config.json` (default `.memory-index/search.sqlite` under the repository root). It must be `<folder>/<name>.sqlite`, a plain relative path under the root (no absolute path, no `..`, no `.git*` component), in a folder **dedicated to the index**: that folder may hold only the index, its temporary files and its own `.gitignore` (`*`), and must not hold or sit inside the data directory. A folder that already holds other files is refused, so a rebuild can never replace a tracked or source file. Every folder is opened from the root one step at a time with no-follow directory descriptors (a symbolic link is refused by the kernel, not by a path check); the index is built in memory and written through those descriptors (exclusive temporary file, then an atomic replace in the same folder), and read back the same way. A link at the index file is replaced, never written through. On Python older than 3.11 (no `sqlite3` serialize) the index is built in memory on each run and never written.

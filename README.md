@@ -26,6 +26,7 @@ Then create a GitHub repository for it as **private** and push. Point your assis
 Run tools from the root of your data repository:
 
 ```bash
+python3 .kit/memory/framework/tools/memory.py search "..." [--as-of YYYY-MM-DD]   # thin wrapper over search.py query
 python3 .kit/memory/framework/tools/search.py query "..." [--as-of YYYY-MM-DD]
 python3 .kit/memory/framework/tools/graphlib.py upcoming 180
 ```

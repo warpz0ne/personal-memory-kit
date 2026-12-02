@@ -25,6 +25,7 @@ This directory is the **framework**: tools, tests, schema, design docs, checklis
 | `templates/data/` | A synthetic data directory: one invented record per JSONL file and a skeleton per Markdown file, in the layout the tools expect. Valid under every check (`tests/test_templates.py`) |
 | `tools/config.py` | Finds `memory.config.json`, resolves every data path. The only place paths come from |
 | `tools/memlib.py` | Merge, tombstone, revoke, supersede (library and CLI) |
+| `tools/memory.py` | Thin `memory search "<words>"` / `build` / `status` wrapper that delegates to `tools/search.py` (same flags, same exit codes) |
 | `tools/search.py` | Search the fact store through a derived, uncommitted SQLite FTS5 index; honours valid time, supersession and tier ceilings |
 | `tools/memeval.py` | Score recall on a private question set: recall, stale-answer rate, leaks |
 | `tools/classify.py`, `tools/backfill.py` | Default memory class and tier for a record; propose them for records lacking them (writes only with `--apply`) |

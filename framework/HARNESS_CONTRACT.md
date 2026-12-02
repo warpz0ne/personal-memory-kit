@@ -105,7 +105,7 @@ python3 $FW/tools/update_manifest.py
 python3 $FW/tools/search.py query "<words>" [--as-of YYYY-MM-DD] [--max-tier N] [--json]
 ```
 
-This is the command that `memory-store.yml` declares as `search`; a harness should run the declared command rather than assume this one.
+This is the command that `memory-store.yml` declares as `search`; a harness should run the declared command rather than assume this one. `python3 $FW/tools/memory.py search "<words>" ...` is an equivalent thin wrapper (same flags and exit codes).
 
 ### 8. Weekly and per-PR quality checks
 
