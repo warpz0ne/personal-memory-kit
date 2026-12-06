@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.2.0
+The privacy filter becomes opt-in. A store keeps what its owner chooses to save; only secrets are refused always.
+
+- Contract change: none (`memory_store` stays 1.0; `memory-store.yml` is unchanged).
+- Default change: new setting `privacy_filter` in `memory.config.json`, `"off"` (the default, also when absent) or `"on"`; any other value is an error. Single source: `framework/docs/PRIVACY-FILTER.md`.
+- Secrets are refused always, filter on or off: passwords, PINs, one-time and recovery codes, full card numbers and card security codes, full account and routing numbers named as such, SSN-shaped national identity numbers, API keys and tokens (keyword values, well-known vendor shapes, signed web tokens), URLs carrying a token, and private keys. New labels in `graphlib.FORBIDDEN`: `private-key`, `access-token`, `account-number`; the PIN rule also covers card security, verification, one-time, recovery and backup codes. `graphlib.SECRET_LABELS` names the secret labels.
+- With the filter off, intake and merge store emails, phone numbers, addresses, other identifier shapes, estate content and the contents of health and children's records as given. Nothing is masked by any tool. With it on, new writes through `intake.py` and `memlib.py merge` are refused for that content, as before.
+- Not retroactive: the store-wide checks (`graphlib.py check`, the data tests and the graph files) scan for secrets only in both modes, so turning the filter on never fails or rewrites a record stored while it was off. Scan acknowledgements are still validated but are no longer reported as unused by the secrets-only scan. `backfill.py` no longer refuses a tier for what a stored text says.
+- `sensitive_policy.py check` applies its floors (estate never extracted; health and children index-only, tier 3) only while the filter is on; the tier 3 proactive-use rule and the secret scan of the table apply always.
+- Node ids may not hold a run of 5 or more digits (a schema rule now checked directly, since the store-wide scan no longer runs the long-number shape on graph files).
+- API: `scan_forbidden`, `scan_record`, `scan_fact` take `privacy=True` (full scan, the default for the framework and export guards); `scan_facts` takes `privacy=False` (store-wide default); `factcheck.validate_fact[s]`, `memlib.merge`/`merge_file`, `intake.validate_candidates`/`apply` and `sensitive_policy.validate` take `privacy=None` (read the config).
+- The data test `test_bundle_has_no_raw_emails` is removed; `allowed_email_literals` is no longer read and stays valid in a config.
+- Rules and docs: `AGENTS-BASE.md` rules 5, 6 and 11, `SCHEMA.md`, `IMPORT_MERGE.md`, `HARNESS_CONTRACT.md` (I4a), `docs/EXTRACTION-SPEC.md`, `docs/GRAPH-DESIGN.md` (4.1), `docs/SENSITIVE-CATEGORIES.md`, `checklists/ACCOUNT-SIGNUP.md` and `checklists/PRIVACY-REVIEW.md`, whose privacy sections are marked "(filter on)" and apply then to added and changed lines only. Rule 4 (no personal values outside the private repository) and the framework guard are unchanged.
+- The privacy-review gate is unchanged: it still needs an independent agent's verdict on the exact head; with the filter off the reviewer checks secrets, authority, evidence, ids, consistency and the framework.
+- Starter and examples: `memory.config.json` carries `"privacy_filter": "off"`. Pins move to `v1.2.0`.
+
+Migration notes for an existing data repository: bump the `.kit/memory` submodule to `v1.2.0`, move the workflow pins in `.github/workflows/ci.yml` and `privacy-gate.yml` to `@v1.2.0`, add `"privacy_filter": "off"` (or `"on"` to keep refusing that content on new writes) to `memory.config.json`, and regenerate `MANIFEST.sha256`. No record changes. A store that set `"on"` keeps the old write-time behaviour, but its store-wide check is now secrets-only.
+
+## v1.1.2
+
+- `framework/tools/memory.py`: a thin `memory search` CLI wrapper over `search.py query`.
+- The privacy gate reads only `Privacy-verdict` and `Privacy-reviewed-by-agent` fields; other review or test verdict comments neither approve nor block.
+- Contract change: none. (This release was tagged without a CHANGELOG entry; recorded here.)
+
 ## v1.1.1
 A patch for stores that use the kit as a submodule.
 

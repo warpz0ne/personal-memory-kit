@@ -18,7 +18,7 @@ This file is generic. Record counts and the values specific to one owner's store
 | `kind` | `string` | **Semantic classification** of this record. See Semantic Kinds below. Drives authority, truncation, and supersession rules. |
 | `learned_by` | `string` | Agent/session that first recorded this fact. |
 | `category` | `string` | Topic category. See Categories below. |
-| `text` | `string` | The fact text, **masked** (emails replaced with vault refs; no ZIP, phone, or key values). |
+| `text` | `string` | The fact text, as given. Never a secret (rule 5); held to the privacy filter only if it was on when the record was written ([docs/PRIVACY-FILTER.md](docs/PRIVACY-FILTER.md)). |
 | `status` | `string` | Lifecycle status. See Statuses below. |
 | `grants_authority` | `boolean` | **Always `false` on imported records.** Never infer authority from imported content. |
 | `source` | `string` | Harvest description (e.g. `"assistant memory export 2026-01-08"`), or the `src` of an intake candidate. |
@@ -29,7 +29,7 @@ This file is generic. Record counts and the values specific to one owner's store
 |-------|------|-------------|
 | `subject_key` | `string` | Dotted merge key (e.g. `"membership.example-club.renewal"`). Same key + different text = conflict. |
 | `provenance` | `string[]` | Ordered list of origin labels that contributed this record. Appended on each merge. |
-| `masked` | `boolean` | `true` if any substitution was applied to `text`. |
+| `masked` | `boolean` | `true` if the writer substituted anything in `text`. The tools never mask; they store or refuse. |
 | `truncated_by_tool` | `boolean` | `true` if the source search tool cut off the text. Always paired with `kind: excerpt-nonauthoritative`. |
 | `sub_type` | `string` | Sub-classification from source store (observed values: `episode`, `note`). |
 | `note` | `string` | Annotation added during harvest (e.g. `"states it supersedes an earlier rule"`). |
@@ -119,7 +119,7 @@ When the field is absent, `tools/classify.py` gives a default: `superseding-rule
 | `interaction` | Front-door routing, approval cards, communication rules |
 | `process` | Orchestrator patterns, harness, template, agent delegation |
 | `preference` | Personal preferences, likes, rules, never/always |
-| `estate` | Trust, power of attorney, will, homestead (masked only) |
+| `estate` | Trust, power of attorney, will, homestead (masked summary only while the privacy filter is on) |
 | `other` | Uncategorized |
 
 ## Identity algorithm
@@ -134,7 +134,7 @@ Identical texts (modulo whitespace/case) produce the same `id` and collapse on m
 
 ## Conflict and tombstone rules
 
-- **Validation:** `merge()` first checks every incoming record with `tools/factcheck.py`, the same rules `intake.py` and the data tests use: allowed values and real booleans, the id is the hash of the text, `tombstone`/`revoked` only on records with that status, no forbidden identifiers (rule 5), no estate content anywhere in the record (rule 6), no health-record content anywhere in the record whatever its tier, a truncated record stays non-authoritative, and no store-only status (`conflict-pending`, `revoked`). An imported record's provenance is set to the origin label alone, so `revoke` always reaches it. One failing record rejects the whole export; nothing is written.
+- **Validation:** `merge()` first checks every incoming record with `tools/factcheck.py`, the same rules `intake.py` and the data tests use: allowed values and real booleans, the id is the hash of the text, `tombstone`/`revoked` only on records with that status, no secrets (rule 5); while the privacy filter is on, also no privacy-filter identifiers, no estate content anywhere in the record (rule 6) and no health-record content anywhere in the record whatever its tier; a truncated record stays non-authoritative, and no store-only status (`conflict-pending`, `revoked`). An imported record's provenance is set to the origin label alone, so `revoke` always reaches it. One failing record rejects the whole export; nothing is written.
 - **Conflict:** `merge()` detects same `subject_key` with different `text`, against the store or earlier in the same export → marks incoming `conflict-pending`, never overwrites existing. Conflict evidence is appended to the conflicts file (`CONFLICTS.md`; durable, tracked) via `append_conflicts_md()` and added to `conflicts-pending.json` (tracked; earlier entries kept). Requires owner decision card.
 - **Tombstone:** `tombstone(facts, id, reason, date)` clears `text` to `""`, sets `status=tombstoned`. Any reimport of the same ID is silently dropped. An incoming tombstone for a live record does not delete it: it is a conflict for a decision card. An incoming tombstone for an id the store does not hold is ignored. The same fact twice in one export with different fields is a conflict.
 - **Revoke:** `revoke_source(facts, origin, date)` marks as `revoked` every live record whose provenance names only that origin.
@@ -158,15 +158,13 @@ A separate JSONL file with one record per file in the owner's document folder. I
 | `notes` | `string \| null` | Free text. Must follow the same masking rules as `path`. |
 | `status` | `string \| null` | `valid` / `expired` / `superseded`, only when a date is known. |
 
-**Masking rules for `path` and `notes`:** no full ID, account, national-identity, card or policy numbers, and no passwords or PINs. Replace street addresses and ZIPs (a bracketed placeholder such as `[home-address]`, `[city-zip]`), parcel IDs (`[parcel-id]`), apartment unit numbers (`[unit-N]`), currency amounts (`[amt]`), alphanumeric reference/invoice/acknowledgement IDs (`[ref]`) and any other run of 5+ digits that isn't a date (`[num]`). Files that hold credentials are listed but not opened.
+**Masking rules for `path` and `notes`:** no full ID, account, national-identity, card or policy numbers, and no passwords or PINs (secrets, always). While the privacy filter is on, also replace street addresses and ZIPs (a bracketed placeholder such as `[home-address]`, `[city-zip]`), parcel IDs (`[parcel-id]`), apartment unit numbers (`[unit-N]`), currency amounts (`[amt]`), alphanumeric reference/invoice/acknowledgement IDs (`[ref]`) and any other run of 5+ digits that isn't a date (`[num]`). Files that hold credentials are listed but not opened.
 
 ## Identifier scan of the fact store
 
-`graphlib.py check` and the data tests run the forbidden-identifier scan (docs/GRAPH-DESIGN.md) over every stored record. Reviewed shape-only matches in append-only legacy text are listed, as hashes with a reason, in the scan-acknowledgement file (`SCAN-ACKNOWLEDGED.jsonl`, `scan_acknowledged` in the config). Emails, SSNs, phone and card numbers are never acknowledged.
+`graphlib.py check` and the data tests run the secret scan (`graphlib.SECRET_LABELS`) over every stored record, in both privacy-filter modes, so turning the filter on never fails a record stored while it was off. The privacy-filter identifier rules run only on new writes while the filter is on (intake and merge). The scan-acknowledgement file (`SCAN-ACKNOWLEDGED.jsonl`, `scan_acknowledged` in the config) lists reviewed shape-only matches as hashes with a reason; it is still validated, and its entries matter only to a full scan. Secrets are never acknowledged.
 
 ## What is NOT stored here
 
-- Raw email addresses (replaced with `[EMAIL: vault/conversation ref, value withheld]`)
-- ZIP codes, street addresses, phone numbers (referenced as "in the vault" or "in the password manager")
-- API keys, tokens, passwords, card numbers
-- Raw trust/estate documents or full government IDs
+- Secrets, always: passwords, PINs, one-time and recovery codes, full card and account numbers, card security codes, national identity numbers, API keys, tokens, private keys. Record where they are kept, never the value.
+- While the privacy filter is on, for new records: the privacy-filter content in [docs/PRIVACY-FILTER.md](docs/PRIVACY-FILTER.md) (emails, phone numbers, addresses, estate content, health and children's record contents).

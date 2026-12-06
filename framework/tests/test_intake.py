@@ -12,6 +12,7 @@ def cand(**kw):
     c.update(kw); return c
 
 class Validate(unittest.TestCase):
+    """Tests that name privacy=True cover the privacy filter (on). The default is the configured privacy_filter (off)."""
     def test_valid(self): self.assertEqual(it.validate_candidates([cand()]), [])
     def test_required_fields(self):
         for k in ("text", "date", "category", "subject_key", "src", "tier", "learned_by"):
@@ -22,33 +23,33 @@ class Validate(unittest.TestCase):
     def test_forbidden_identifiers(self):
         for bad in ("Write to someone@example.com about the renewal notice.", "The account 123456789 renews in June each year.",
                     "The office at 12 Oak Hollow Way sends the renewal notice."):
-            self.assertTrue(it.validate_candidates([cand(text=bad)]), bad)
+            self.assertTrue(it.validate_candidates([cand(text=bad)], privacy=True), bad)
     def test_estate_not_taken_from_intake(self):
-        self.assertTrue(it.validate_candidates([cand(category="estate")]))
+        self.assertTrue(it.validate_candidates([cand(category="estate")], privacy=True))
     def test_tier3_contents_rejected_kind_allowed(self):
-        self.assertTrue(it.validate_candidates([cand(tier=3, text="The lab results were abnormal according to the report.")]))
-        self.assertEqual(it.validate_candidates([cand(tier=3, text="A school immunization form for 2026 is on file in the folder.")]), [])
+        self.assertTrue(it.validate_candidates([cand(tier=3, text="The lab results were abnormal according to the report.")], privacy=True))
+        self.assertEqual(it.validate_candidates([cand(tier=3, text="A school immunization form for 2026 is on file in the folder.")], privacy=True), [])
     def test_not_an_object(self): self.assertTrue(it.validate_candidates(["x", None]))
     def test_same_key_different_text_in_one_batch(self):
         a = cand(); b = cand(text="The example club membership renews every July instead, per a later notice.")
         self.assertTrue(it.validate_candidates([a, b]))
         self.assertEqual(it.validate_candidates([a, dict(a)]), [])
     def test_estate_by_words_or_key(self):
-        self.assertTrue(it.validate_candidates([cand(category="family", text="The successor trustee of the family trust is a relative.")]))
-        self.assertTrue(it.validate_candidates([cand(subject_key="estate.plan.review")]))
+        self.assertTrue(it.validate_candidates([cand(category="family", text="The successor trustee of the family trust is a relative.")], privacy=True))
+        self.assertTrue(it.validate_candidates([cand(subject_key="estate.plan.review")], privacy=True))
         for bad in ("The irrevocable trust holds the house since 2021.", "The trust holds the house since 2021.",
                     "His will names a relative as executor of everything.", "The trust agreement was signed in 2021.",
                     "His last testament was updated in 2024.", "Trust beneficiaries are the two children.",
                     "The estate attorney sent the documents in 2024."):
-            self.assertTrue(it.validate_candidates([cand(text=bad)]), bad)
-        self.assertTrue(it.validate_candidates([cand(subject_key="family.estate.trustee")]))
-        self.assertTrue(it.validate_candidates([cand(subject_key="legal.will.executor")]))
-        self.assertTrue(it.validate_candidates([cand(note="The successor trustee is named in the 2021 papers.")]))
-        self.assertEqual(it.validate_candidates([cand(subject_key="property.real-estate.cabin")]), [])
+            self.assertTrue(it.validate_candidates([cand(text=bad)], privacy=True), bad)
+        self.assertTrue(it.validate_candidates([cand(subject_key="family.estate.trustee")], privacy=True))
+        self.assertTrue(it.validate_candidates([cand(subject_key="legal.will.executor")], privacy=True))
+        self.assertTrue(it.validate_candidates([cand(note="The successor trustee is named in the 2021 papers.")], privacy=True))
+        self.assertEqual(it.validate_candidates([cand(subject_key="property.real-estate.cabin")], privacy=True), [])
         for ok in ("He will renew the example club membership in June.", "He trusts the club's renewal notice dates.",
                    "He will pay the club fee in June.", "He is on the club board of trustees' mailing list.",
                    "The club's renewal will be due in June each year."):
-            self.assertEqual(it.validate_candidates([cand(text=ok)]), [], ok)
+            self.assertEqual(it.validate_candidates([cand(text=ok)], privacy=True), [], ok)
     def test_nested_fields_cannot_hide_identifiers(self):
         self.assertTrue(it.validate_candidates([cand(note={"src": "account 123456789 at 12 Oak Hollow Way"})]))
         self.assertTrue(it.validate_candidates([cand(entities=[{"src": "account 123456789"}])]))
@@ -68,12 +69,43 @@ class Validate(unittest.TestCase):
     def test_wrong_types_are_errors_not_crashes(self):
         self.assertTrue(it.validate_candidates([cand(kind=["x"]), cand(category=["x"])]))
     def test_tier3_kinds_allowed_contents_rejected(self):
-        self.assertEqual(it.validate_candidates([cand(tier=3, text="A school allergy form for 2026 is on file in the folder.")]), [])
-        self.assertEqual(it.validate_candidates([cand(tier=3, text="Results are available in the school portal for 2026.")]), [])
+        self.assertEqual(it.validate_candidates([cand(tier=3, text="A school allergy form for 2026 is on file in the folder.")], privacy=True), [])
+        self.assertEqual(it.validate_candidates([cand(tier=3, text="Results are available in the school portal for 2026.")], privacy=True), [])
         for bad in ("The note says 50mg twice a day for the child.", "The record says the child has asthma.",
                     "The child tested positive in the 2026 screening.", "Peanut allergy noted on the 2026 school form.",
                     "An ADHD evaluation report from 2025 is on file."):
-            self.assertTrue(it.validate_candidates([cand(tier=3, text=bad)]), bad)
+            self.assertTrue(it.validate_candidates([cand(tier=3, text=bad)], privacy=True), bad)
+
+class PrivacyFilterOff(unittest.TestCase):
+    """privacy_filter "off" (the default): what the owner chooses to save is stored as given; only secrets are refused."""
+    def test_privacy_content_is_accepted(self):
+        for ok in ("Write to someone@example.com about the renewal notice.", "Call 212-555-0100 about the renewal notice.",
+                   "The office at 12 Oak Hollow Way sends the renewal notice.", "The trust agreement was signed in 2021.",
+                   "His will names a relative as executor of everything."):
+            self.assertEqual(it.validate_candidates([cand(text=ok)], privacy=False), [], ok)
+        self.assertEqual(it.validate_candidates([cand(category="estate")], privacy=False), [])
+        self.assertEqual(it.validate_candidates([cand(tier=3, text="The record says the child has asthma.")], privacy=False), [])
+    def test_secrets_are_refused_either_way(self):
+        for bad in ("The club password is hunter2 for the site login.", "The card 4111 1111 1111 1111 pays the club fee.",
+                    "The club account number 12345678 is for the fee.", "The one-time code 482913 came by text.",
+                    "The SSN 123-45-6789 is on the club form."):
+            for privacy in (False, True):
+                self.assertTrue(it.validate_candidates([cand(text=bad)], privacy=privacy), (bad, privacy))
+    def test_default_reads_the_config(self):
+        import tools.config as config
+        with tempfile.TemporaryDirectory() as t:
+            old = os.environ.get("MEMORY_ROOT"); os.environ["MEMORY_ROOT"] = t
+            try:
+                email = [cand(text="Write to someone@example.com about the renewal notice.")]
+                self.assertEqual(it.validate_candidates(email), [])                      # no config: off
+                for v, refused in (("off", False), ("on", True)):
+                    with open(os.path.join(t, config.CONFIG_NAME), "w") as f: json.dump({"privacy_filter": v}, f)
+                    self.assertEqual(bool(it.validate_candidates(email)), refused, v)
+                with open(os.path.join(t, config.CONFIG_NAME), "w") as f: json.dump({"privacy_filter": "yes"}, f)
+                with self.assertRaises(ValueError): it.validate_candidates(email)    # a typo never picks a mode
+            finally:
+                if old is None: os.environ.pop("MEMORY_ROOT", None)
+                else: os.environ["MEMORY_ROOT"] = old
 
 class Apply(unittest.TestCase):
     def setUp(self):

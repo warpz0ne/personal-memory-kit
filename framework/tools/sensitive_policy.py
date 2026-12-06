@@ -5,9 +5,11 @@
 
 The table is data (it lives in the data layer); this validator is framework. A missing file is not an error
 (exit 0 with a note): an owner adopts the policy by copying templates/data/SENSITIVE_POLICY.json and editing it.
-The validator also holds the table to the framework's fixed rules, which the owner's table may tighten but never
-loosen: estate content is never extracted (rule 6), health and children are tier 3 and index-only at most, and no
-category may be used proactively without asking when its tier is 3.
+While the privacy filter is on (memory.config.json "privacy_filter": "on", docs/PRIVACY-FILTER.md) the validator
+also holds the table to the filter's floors, which the owner's table may tighten but never loosen: estate content is
+never extracted (rule 6), health and children are tier 3 and index-only at most. With the filter off (the default)
+the table is the owner's own guidance and only its shape is checked. In both modes a tier 3 category is never used
+proactively without asking, and no row may hold a secret.
 """
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,13 +22,15 @@ PROACTIVE = {"allowed", "ask-first", "never"}          # may an agent bring it u
 EXPIRY_RE = re.compile(r"^(never|until-superseded|\d{1,4}[dmy])\Z")
 READER_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 FIELDS = {"category", "extracted", "tier", "readers", "expiry", "proactive_use", "notes"}
-# framework floors: category -> (extracted values allowed, lowest tier allowed)
+# privacy-filter floors (filter on only): category -> (extracted values allowed, lowest tier allowed)
 FLOORS = {"health": ({"index-only", "no"}, 3), "children": ({"index-only", "no"}, 3), "estate": ({"no"}, 2)}
 
 
-def validate(policy):
-    """Errors for a policy object; empty means valid."""
+def validate(policy, privacy=None):
+    """Errors for a policy object; empty means valid. privacy: True or False, or None to read privacy_filter from
+    memory.config.json; the floors apply only when it is on."""
     if not isinstance(policy, dict): return ["policy: not a JSON object"]
+    privacy = config.privacy_filter() if privacy is None else bool(privacy)
     errs = []
     if policy.get("version") != 1: errs.append("policy: version must be 1")
     extra = set(policy) - {"version", "categories", "_comment"}
@@ -53,14 +57,14 @@ def validate(policy):
             errs.append(f"{w}: expiry must be never, until-superseded, or a number with d, m or y (e.g. 365d, 18m, 7y)")
         if not g._in(r.get("proactive_use"), PROACTIVE): errs.append(f"{w}: proactive_use must be one of {sorted(PROACTIVE)}")
         if "notes" in r and not isinstance(r["notes"], str): errs.append(f"{w}: notes must be a string")
-        if c in FLOORS:
+        if privacy and c in FLOORS:
             allowed, min_tier = FLOORS[c]
             if g._in(r.get("extracted"), EXTRACTED) and r["extracted"] not in allowed:
-                errs.append(f"{w}: extracted may be at most {sorted(allowed)} (framework rule)")
-            if g._is_int(r.get("tier")) and r["tier"] < min_tier: errs.append(f"{w}: tier may not be below {min_tier} (framework rule)")
+                errs.append(f"{w}: extracted may be at most {sorted(allowed)} (privacy filter on)")
+            if g._is_int(r.get("tier")) and r["tier"] < min_tier: errs.append(f"{w}: tier may not be below {min_tier} (privacy filter on)")
         if g._is_int(r.get("tier")) and r["tier"] == 3 and r.get("proactive_use") == "allowed":
             errs.append(f"{w}: a tier 3 category is never used proactively without asking")
-        for label, hit in g.scan_record(r):
+        for label, hit in g.scan_record(r, privacy):
             errs.append(f"{w}: forbidden identifier ({label}): {hit[:40]!r}")
     for c in REQUIRED_CATEGORIES:
         if c not in seen: errs.append(f"policy: category {c} is missing (required: {', '.join(REQUIRED_CATEGORIES)})")

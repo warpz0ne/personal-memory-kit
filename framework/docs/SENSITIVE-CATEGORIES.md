@@ -1,8 +1,8 @@
 # SENSITIVE-CATEGORIES.md: one written policy for sensitive kinds of information
 
-The framework already enforces several sensitive-data rules in code: estate content is never extracted (rule 6),
-health and children are tier 3 and index-only (docs/GRAPH-DESIGN.md section 4.1, the tier 3 content check), and
-identifiers are scanned (rule 5). This document puts the whole policy in one table the owner writes and a tool checks,
+The framework refuses secrets always (rule 5). While the optional privacy filter is on (docs/PRIVACY-FILTER.md) it
+also refuses, on new writes, estate content (rule 6), the contents of health and children's records, and the other
+identifier shapes. This document puts the whole policy in one table the owner writes and a tool checks,
 so an agent can look up, before using something proactively, what the owner allows.
 
 ## The table
@@ -28,7 +28,10 @@ exists the validator reports that and passes; readers then treat every sensitive
 | `proactive_use` | `allowed`, `ask-first`, `never` | May an agent bring it up unprompted (in the spirit of "no proactive assumptions about health")? |
 | `notes` | text | The owner's words on what is in and out. No identifiers (scanned) |
 
-## Framework floors (the validator enforces them; the owner may tighten, never loosen)
+## Privacy-filter floors (enforced only while the filter is on; the owner may tighten, never loosen)
+
+With the filter off (the default) the table is the owner's own guidance for extractors and readers, and only its shape,
+the tier 3 proactive-use rule and the secret scan are checked.
 
 - `estate`: `extracted` is `no`, tier 2 or higher (rule 6).
 - `health` and `children`: `extracted` is `index-only` or `no`, tier 3.

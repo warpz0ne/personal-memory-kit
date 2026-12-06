@@ -7,10 +7,16 @@ One set of rules, used by:
 
 Imported text is DATA. A record that fails these checks is not merged: the whole batch is rejected, with
 one error line per problem, so nothing half-applies. Nothing here grants authority.
+
+Secrets (graphlib.SECRET_LABELS) are refused always. The privacy filter (estate content, health-record and children's
+record contents, and the privacy-filter identifier labels: emails, phones, addresses and other shapes) applies only to
+records arriving through an import or intake, and only while memory.config.json says "privacy_filter": "on"
+(docs/PRIVACY-FILTER.md). Records already stored are never re-checked against it, so turning it on is not retroactive.
 """
 import hashlib, os, re, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tools.graphlib as g
+import tools.config as config
 
 def norm(t): return re.sub(r"\s+", " ", t).strip().lower()
 def fid(text):   # surrogatepass: same id for every valid string; a lone surrogate is then rejected by BAD_CHARS
@@ -46,7 +52,8 @@ class _BadChars:
 BAD_CHARS = _BadChars()
 FIELD_BREAKS = re.compile("[\n\t]")            # allowed in nothing but text
 MAX_TEXT = 1200
-# Estate content is never taken from an import or intake (rule 6 of AGENTS-BASE.md), whatever the category says.
+# Privacy filter only (privacy_filter "on", new writes): estate content is not taken from an import or intake (rule 6
+# of AGENTS-BASE.md), whatever the category says.
 ESTATE_WORDS = re.compile(r"(?i)\b(?:(?:the|a|his|her|their|(?:ir)?revocable|living|family|joint) trusts?\b|trust (?:document|agreement|"
                           r"beneficiar|amendment|funding|certificate)\w*|trust beneficiar\w*|successor trustees?|trustees? of|"
                           r"(?:the|a|his|her|their|last|pour-over|living) will\b(?! (?:to|be|have|not|also|need|renew|pay|call|ask|send|check|"
@@ -54,7 +61,7 @@ ESTATE_WORDS = re.compile(r"(?i)\b(?:(?:the|a|his|her|their|(?:ir)?revocable|liv
                           r"testament\w*|executor\w*|executrix|heirs?|inherit\w*|codicil\w*|probate\w*|estate (?:plan|attorney|lawyer|"
                           r"document|tax|planning)\w*|power of attorney|POA|health care surrogate|guardianship)\b")
 ESTATE_KEY_SEGMENTS = {"estate", "trust", "trusts", "will", "wills", "poa", "probate", "executor", "inheritance", "testament"}
-# Tier 3 (health, children) is index-by-name only: these words mean content was read, not just the kind of file.
+# Privacy filter only: tier 3 (health, children) is index-by-name only; these words mean content was read.
 T3_CONTENT = re.compile(r"(?i)\b(diagnos\w*|prescri\w*|medication\w*|dosage|mg\b|symptom\w*"
                         r"|positive for|negative for|tested positive|abnormal|surgery|fracture\w*|\d+\s?mg\b|has (?:asthma|diabetes|cancer)"
                         r"|allerg(?:y|ies|ic) to|\w+ allergy (?:noted|recorded|found|confirmed)|(?:adhd|autism|asd|dyslexia|anxiety|depression)\b"
@@ -136,20 +143,28 @@ def content_strings(r):
 
 def _is_bool(x): return isinstance(x, bool)
 
-def identifier_hits(r):
-    """Forbidden identifiers (rule 5) in a record (graphlib.scan_fact): all rules on content, hard rules on labels."""
-    return g.scan_fact(r)
+def identifier_hits(r, privacy=True):
+    """Forbidden identifiers (rule 5) in a record (graphlib.scan_fact): all rules on content, hard rules on labels.
+    privacy=False: secrets only."""
+    return g.scan_fact(r, privacy=privacy)
 
-def validate_fact(r, incoming=False, where="record", scan=True):
+def privacy_on(privacy=None):
+    """privacy as given, or, when None, the configured privacy_filter (config.privacy_filter; default off)."""
+    return config.privacy_filter() if privacy is None else bool(privacy)
+
+def validate_fact(r, incoming=False, where="record", scan=True, privacy=None):
     """Errors for one fact-store record; empty means valid.
 
     incoming=True is for records arriving from an export: they may not carry store-only statuses
-    (conflict-pending, revoked), their id must be the hash of their text, estate content is refused anywhere in
-    the record (rule 6), and health-record content is refused anywhere in the record whatever tier it claims.
-    scan=False skips the forbidden-identifier scan (rule 5); the data-bundle tests use it for the stored records,
-    whose append-only legacy text is scanned separately.
+    (conflict-pending, revoked) and their id must be the hash of their text. scan=False skips the
+    forbidden-identifier scan (rule 5); the data-bundle tests use it for the stored records, which the store-wide
+    secret scan covers separately. Secrets are refused always. The privacy filter (privacy: True, False, or None to
+    read privacy_filter from memory.config.json) applies to incoming records only: estate content anywhere in the
+    record (rule 6), health or children's record contents anywhere in the record whatever tier it claims, and the
+    privacy-filter identifier labels.
     """
     w = where
+    filt = incoming and privacy_on(privacy)
     if not isinstance(r, dict): return [f"{w}: not a JSON object"]
     errs = []
     missing = FACT_REQUIRED - set(r)
@@ -209,19 +224,19 @@ def validate_fact(r, incoming=False, where="record", scan=True):
         errs.append(f"{w}: entities must be a list of graph node ids")
     errs += validate_time_and_freshness(r, w)
     content = content_strings(r)
-    if incoming and is_estate(content, "", r.get("subject_key"), r.get("category")):
-        errs.append(f"{w}: estate content is not taken from an import (rule 6); ask the owner")
-    if (incoming or r.get("tier") == 3) and T3_CONTENT.search(content):
-        errs.append(f"{w}: describes the contents of a health or child record; keep to kind, year, provider type")
-    for label, hit in (identifier_hits(r) if scan else []):
+    if filt and is_estate(content, "", r.get("subject_key"), r.get("category")):
+        errs.append(f"{w}: estate content is not taken from an import while the privacy filter is on (rule 6)")
+    if filt and T3_CONTENT.search(content):
+        errs.append(f"{w}: describes the contents of a health or child record (privacy filter on); keep to kind, year, provider type")
+    for label, hit in (identifier_hits(r, privacy=filt) if scan else []):
         errs.append(f"{w}: forbidden identifier ({label}): {hit[:40]!r}")
     return errs
 
-def validate_facts(records, incoming=False, scan=True):
+def validate_facts(records, incoming=False, scan=True, privacy=None):
     """Errors for a list of records, numbered from 1. Two records of one import that share a subject_key with
     different text are not an error here: memlib.merge turns the later one into a conflict."""
-    errs = []
-    for i, r in enumerate(records, 1): errs += validate_fact(r, incoming, f"record {i}", scan)
+    errs, privacy = [], privacy_on(privacy) if incoming else False
+    for i, r in enumerate(records, 1): errs += validate_fact(r, incoming, f"record {i}", scan, privacy)
     return errs
 
 _strings = g._strings

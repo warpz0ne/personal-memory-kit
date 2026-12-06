@@ -24,6 +24,10 @@ Candidate record (one JSON object per line in intake/candidates-*.jsonl, kept on
   supersedes   pm- id of the stored record this one replaces; apply closes that record (status superseded,
                valid_to set) instead of raising a conflict
 
+Secrets are refused always. While memory.config.json says "privacy_filter": "on", intake also refuses estate content,
+tier 3 record contents and the privacy-filter identifier labels (docs/PRIVACY-FILTER.md); with it "off" (the default)
+the candidate is stored as given. Nothing is masked or rewritten by this tool.
+
 CLI (run from the repository root; in a standalone framework checkout drop the "framework/" prefix):
   python3 framework/tools/intake.py check  <candidates.jsonl>            validate only; exit 1 on any error
   python3 framework/tools/intake.py apply  <candidates.jsonl> <origin>   validate, merge, append to the fact store
@@ -45,9 +49,10 @@ NODE_ID_RE = g.ID_RE
 TIME_FIELDS = {"valid_from", "valid_to", "observed_at", "confidence", "review_by", "review_never_reason", "gap",
                "memory_class"}
 
-def validate_candidates(cands, today=None):
-    """Return a list of error strings; empty means every candidate may be merged."""
-    errs = []
+def validate_candidates(cands, today=None, privacy=None):
+    """Return a list of error strings; empty means every candidate may be merged. privacy: True or False, or None to
+    read privacy_filter from memory.config.json."""
+    errs, privacy = [], fc.privacy_on(privacy)
     for i, c in enumerate(cands, 1):
         w = f"candidate {i}"
         if not isinstance(c, dict): errs.append(f"{w}: not a JSON object"); continue
@@ -78,10 +83,10 @@ def validate_candidates(cands, today=None):
         extra = set(c) - {"text", "date", "category", "subject_key", "src", "tier", "learned_by", "kind", "entities",
                           "note", "masked", "grants_authority"} - TIME_FIELDS - {"supersedes"}
         if extra: errs.append(f"{w}: unknown fields {sorted(extra)}")
-        if fc.is_estate(text, str(c.get("note", "")), c.get("subject_key"), c.get("category")):
-            errs.append(f"{w}: estate content is not taken from intake (rule 6); ask the owner")
-        if fc.is_tier3_content(text, c.get("tier")):
-            errs.append(f"{w}: tier 3 text describes record contents; keep to kind, year, provider type")
+        if privacy and fc.is_estate(text, str(c.get("note", "")), c.get("subject_key"), c.get("category")):
+            errs.append(f"{w}: estate content is not taken from intake while the privacy filter is on (rule 6)")
+        if privacy and fc.is_tier3_content(text, c.get("tier")):
+            errs.append(f"{w}: tier 3 text describes record contents (privacy filter on); keep to kind, year, provider type")
     keys = {}
     for i, c in enumerate(cands, 1):                 # same key + different text inside one batch is a conflict too
         if isinstance(c, dict) and isinstance(c.get("subject_key"), str) and isinstance(c.get("text"), str):
@@ -92,8 +97,8 @@ def validate_candidates(cands, today=None):
     for i, c in enumerate(cands, 1):
         if not isinstance(c, dict) or not isinstance(c.get("text"), str): continue
         w = f"candidate {i}"
-        for label, hit in g.scan_record({k: v for k, v in c.items() if k != "src"}) + \
-                [h for h in g.scan_forbidden(str(c.get("src", ""))) if h[0] in g._SRC_RULES]:
+        for label, hit in g.scan_record({k: v for k, v in c.items() if k != "src"}, privacy) + \
+                [h for h in g.scan_forbidden(str(c.get("src", "")), privacy=privacy) if h[0] in g._SRC_RULES]:
             errs.append(f"{w}: forbidden identifier ({label}): {hit[:40]!r}")
     return errs
 
@@ -109,14 +114,15 @@ def to_fact(c):
         if k in c: r[k] = c[k]
     return r
 
-def apply(cands, origin, facts_path=None, conflicts_md=None, today=None):
+def apply(cands, origin, facts_path=None, conflicts_md=None, today=None, privacy=None):
     """Merge candidates into the fact store (default: the configured one) through memlib.merge_file, which checks
     the resulting records again with tools/factcheck.py. New records are appended. An existing line is left
     byte-identical unless the candidate duplicates it, in which case only that line is rewritten (provenance
     added, key order kept). Returns (added, duplicates, conflicts); conflicts are marked conflict-pending and,
     when conflicts_md is given, written to that conflicts file for decision cards."""
     facts_path = facts_path or config.path("facts")
-    errs = validate_candidates(cands)
+    privacy = fc.privacy_on(privacy)
+    errs = validate_candidates(cands, privacy=privacy)
     if not isinstance(origin, str) or not ORIGIN_RE.match(origin):
         errs.append(f"origin label {origin!r} must be lowercase letters, digits and hyphens")
     if errs: raise ValueError("candidates failed validation:\n" + "\n".join(errs))
@@ -124,7 +130,8 @@ def apply(cands, origin, facts_path=None, conflicts_md=None, today=None):
         if conflicts_md:
             m.append_conflicts_md(conflicts, conflicts_md, origin, today or __import__("datetime").date.today().isoformat())
     sup = {m.fid(c["text"]): c["supersedes"] for c in cands if c.get("supersedes")}
-    return m.merge_file(facts_path, [to_fact(c) for c in cands], origin, on_conflicts=record, supersedes=sup)
+    return m.merge_file(facts_path, [to_fact(c) for c in cands], origin, on_conflicts=record, supersedes=sup,
+                        privacy=privacy)
 
 def main(argv):
     if len(argv) < 3 or argv[1] not in ("check", "apply"): print(__doc__); return 2

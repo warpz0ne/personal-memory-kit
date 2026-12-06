@@ -20,7 +20,10 @@ memory.config.json fields (all optional; defaults in DEFAULTS):
   pointer_files          root-relative files that must point at the ethos section and not copy it
   root_entry_points      false: the root AGENTS.md is not a memory entry point, so the guard test skips its checks
   generic_root_files    root-relative files outside the framework that the guard test scans as well
-  allowed_email_literals address-shaped strings the raw-email check ignores (e.g. a role address of a product)
+  privacy_filter         "off" (the default) or "on". Off: what the owner chooses to save is stored as given, and only
+                         secrets are refused (docs/PRIVACY-FILTER.md). On: new writes through intake and merge also
+                         refuse the privacy-filter content; records already stored are never rewritten or re-checked
+  allowed_email_literals no longer read (the store-wide raw-email check is gone); kept so older configs stay valid
   private_tokens_extra   extra names the framework guard test must never find in a framework file
   manifest               name of the checksum file, relative to the root
   search_index           the derived search index, relative to the root (rebuildable; never committed)
@@ -53,6 +56,7 @@ DEFAULTS = {
         "sensitive_policy": "SENSITIVE_POLICY.json",
         "eval_questions": "eval/QUESTIONS.jsonl",
     },
+    "privacy_filter": "off",
     "pointer_files": [],
     "generic_root_files": [],
     "allowed_email_literals": [],
@@ -106,6 +110,17 @@ def load_config():
             else: cfg[k] = v
     return cfg
 
+PRIVACY_FILTER_VALUES = ("off", "on")
+
+def privacy_filter(cfg=None):
+    """True when the privacy filter is on for new writes (docs/PRIVACY-FILTER.md). Absent means "off". Any value other
+    than "off" or "on" is an error, so a typo never silently picks a mode."""
+    cfg = cfg or load_config()
+    v = cfg.get("privacy_filter", "off")
+    if v not in PRIVACY_FILTER_VALUES:
+        raise ValueError(f'{CONFIG_NAME}: privacy_filter must be "off" or "on", not {v!r}')
+    return v == "on"
+
 def data_dir(cfg=None):
     cfg = cfg or load_config()
     return os.path.normpath(os.path.join(root(), cfg["data_dir"]))
@@ -132,5 +147,6 @@ if __name__ == "__main__":
     c = load_config()
     print("root      ", root())
     print("data_dir  ", data_dir(c), "" if has_data(c) else "(empty or absent)")
+    print("privacy   ", "filter on (new writes)" if privacy_filter(c) else "filter off (secrets only)")
     for k in sorted(c["files"]): print(f"{k:<18}{rel(k, c)}")
     sys.exit(0)

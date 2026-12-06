@@ -9,7 +9,7 @@ Schema and rules: docs/GRAPH-DESIGN.md.
 
 CLI (run from the repository root; in a standalone framework checkout drop the "framework/" prefix):
   python3 framework/tools/graphlib.py check                 validate everything (graph files, and the fact store's
-                                                            identifier scan), exit 1 on any error
+                                                            secret scan), exit 1 on any error
   python3 framework/tools/graphlib.py stale [YYYY-MM-DD]    records whose review_by has passed
   python3 framework/tools/graphlib.py upcoming [DAYS]       deadlines due in the next DAYS (default 90)
   python3 framework/tools/graphlib.py gaps                  records that are inferred or carry an open gap
@@ -46,7 +46,8 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
 SRC_RE = re.compile(r"^(doc-[0-9a-f]{12}|pm-[0-9a-f]{12}|owner:[a-z0-9-]+|portal:[a-z0-9-]+"
                     r"|session:[a-z0-9-]+|file:[A-Za-z0-9_./-]+|source:[a-z0-9-]+:[A-Za-z0-9_.-]+)\Z")
 
-# Things that must never appear in any graph file (rule 5 of AGENTS-BASE.md, SCHEMA.md masking rules).
+# Identifier shapes (rule 5 of AGENTS-BASE.md, docs/PRIVACY-FILTER.md). Each label is either a SECRET, refused always,
+# filter on or off, or part of the PRIVACY FILTER, refused only on a new write while privacy_filter is "on".
 # Amounts go in numeric attrs whose key ends in "_usd", or in text with thousands separators ("$7,250,000").
 _STREET_WORDS = r"(?:[A-Za-z][A-Za-z.]*\s+){1,4}"
 FORBIDDEN = [
@@ -68,9 +69,22 @@ FORBIDDEN = [
     ("secret", re.compile(r"(?i)\b(?:password|passcode|api[_ -]?key|secret|token)\s*(?:is|[:=])\s*"
                           r"(?!(?:needed|required|not|never|stored|kept|held|managed|unknown|in|on|a|the)\b)\S+")),
     ("secret", re.compile(r"(?i)\b(?:password|passcode)\s+\S*\d\S*")),
-    ("secret", re.compile(r"(?i)\b(?:pin|otp|cvv)\b(?:\s+is)?[ :=#]*\d{3,}")),
+    ("secret", re.compile(r"(?i)\b(?:pin|otp|cvv2?|cvc2?|csc|security code|verification code|one[- ]time (?:code|password)"
+                          r"|recovery code|backup code)\b(?:\s+is)?[ :=#]*\d{3,}")),
     ("url-with-token", re.compile(r"(?i)https?://\S*[?&](?:token|key|sig|signature|auth|access_token|code)=")),
+    ("private-key", re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")),
+    # well-known API key and token shapes (vendor prefixes), and a three-part signed web token
+    ("access-token", re.compile(r"\b(?:sk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}"
+                                r"|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}"
+                                r"|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}"
+                                r"|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})")),
+    # a full account or routing number, named as one: 7 or more digits after the word ("ending in 1234" is not one)
+    ("account-number", re.compile(r"(?i)\b(?:account|acct|a/c|routing|iban|aba)\b\.?\s*(?:number|num|no\.?|#)?\s*"
+                                  r"(?:is\s+|[:=#]\s*)?[A-Z]{0,4}\d(?:[ -]?\d){6,}(?!\d)")),
 ]
+# Secrets: never stored, whatever privacy_filter says.
+# Every other label is the privacy filter: refused on a new write only while the filter is on.
+SECRET_LABELS = {"secret", "url-with-token", "private-key", "access-token", "card-number", "account-number", "ssn"}
 _OWN_ID = re.compile(r"\b(?:doc|pm|edg)-[0-9a-f]{12}\b")   # the store's own hash ids are not personal identifiers
 _SRC_KEYS = {"src"}       # provenance source: format fixed by SRC_RE; scanned only for the rules below
 _SRC_RULES = {"email", "ssn", "phone", "card-number"}
@@ -109,11 +123,11 @@ def luhn_ok(digits):
         total += d
     return total % 10 == 0
 
-def scan_forbidden(text, strict_cards=False):
+def scan_forbidden(text, strict_cards=False, privacy=True):
     """Return [(label, match)] for forbidden identifiers found in a string. strict_cards: a Luhn card number must
-    stand alone (for labels and provenance ids)."""
+    stand alone (for labels and provenance ids). privacy=False keeps the secret labels only (SECRET_LABELS)."""
     text = _OWN_ID.sub(" ", text)
-    hits = [(label, m.group(0)) for label, rx in FORBIDDEN for m in rx.finditer(text)]
+    hits = [(label, m.group(0)) for label, rx in FORBIDDEN if privacy or label in SECRET_LABELS for m in rx.finditer(text)]
     seen = {h for lab, h in hits if lab == "card-number"}
     masked = _NOT_CARD.sub(lambda m: "#" * len(m.group(0)), text)
     for m in (_CARD_RUN_STRICT if strict_cards else _CARD_RUN).finditer(masked):           # an ungrouped or oddly grouped card number: digits that pass Luhn
@@ -133,16 +147,16 @@ def _walk(o, key="", path=()):
     else:
         yield key, o
 
-def scan_record(r):
-    """Forbidden identifiers anywhere in a record: strings, and numbers that are not amounts."""
+def scan_record(r, privacy=True):
+    """Forbidden identifiers anywhere in a record: strings, and numbers that are not amounts. privacy=False: secrets only."""
     hits = []
     for key, v in _walk(r):
         if isinstance(v, bool) or v is None: continue
         if isinstance(v, (int, float)):
-            if abs(v) >= 10_000 and not (key.endswith("_usd") and abs(v) < _MAX_USD):
+            if privacy and abs(v) >= 10_000 and not (key.endswith("_usd") and abs(v) < _MAX_USD):
                 hits.append(("number-outside-_usd-key", f"{key}={v}"))
         elif isinstance(v, str):
-            found = scan_forbidden(v, strict_cards=key in _SRC_KEYS)
+            found = scan_forbidden(v, strict_cards=key in _SRC_KEYS, privacy=privacy)
             if key in _SRC_KEYS: found = [h for h in found if h[0] in _SRC_RULES]
             hits += found
     return hits
@@ -167,13 +181,14 @@ def _strings(v):
     elif isinstance(v, dict):
         for k, x in v.items(): yield str(k); yield from _strings(x)
 
-def scan_fact(r, label_fields=FACT_LABEL_FIELDS):
+def scan_fact(r, label_fields=FACT_LABEL_FIELDS, privacy=True):
     """Forbidden identifiers (rule 5) in a fact-store record: every rule on its content; on its label fields every
-    rule but the two shape rules, plus standalone digit runs that are not a YYYYMMDD date."""
-    hits = scan_record({k: v for k, v in r.items() if k not in label_fields})
+    rule but the two shape rules, plus standalone digit runs that are not a YYYYMMDD date. privacy=False: secrets only."""
+    hits = scan_record({k: v for k, v in r.items() if k not in label_fields}, privacy)
     for k in label_fields:
         for s in _strings(r.get(k)):
-            hits += [h for h in scan_forbidden(s, strict_cards=True) if h[0] not in _LABEL_SKIP]
+            hits += [h for h in scan_forbidden(s, strict_cards=True, privacy=privacy) if h[0] not in _LABEL_SKIP]
+            if not privacy: continue
             hits += [("number-in-label", m.group(0)) for m in _LABEL_NUMBER.finditer(_OWN_ID.sub(" ", s))
                      if not (len(m.group(0)) == 8 and _is_date(f"{m.group(0)[:4]}-{m.group(0)[4:6]}-{m.group(0)[6:]}"))]
             hits += [("number-in-label", m.group(0)) for m in _LABEL_PREFIXED.finditer(_OWN_ID.sub(" ", s))]
@@ -182,8 +197,12 @@ def scan_fact(r, label_fields=FACT_LABEL_FIELDS):
 def match_hash(match):
     return hashlib.sha256(match.encode("utf-8")).hexdigest()
 
-def scan_facts(facts, acks=()):
+def scan_facts(facts, acks=(), privacy=False):
     """Errors for forbidden identifiers in the fact store, less reviewed acknowledgements.
+
+    The store-wide check runs with privacy=False (the default): secrets only, so turning the privacy filter on never
+    fails a record stored while it was off (docs/PRIVACY-FILTER.md). Acknowledgements cover shape-only labels, which
+    are privacy-filter labels, so with privacy=False they are still validated but never reported as unused.
 
     An acknowledgement is {"id": fact id, "label": an ACKNOWLEDGEABLE label, "sha256": sha256 of the match,
     "reason": why it is not a personal identifier}. It holds a hash, never the match. One acknowledgement
@@ -204,7 +223,7 @@ def scan_facts(facts, acks=()):
         ok[key] = i
     for r in facts:
         if not isinstance(r, dict): continue
-        for label, hit in scan_fact(r):
+        for label, hit in scan_fact(r, privacy=privacy):
             key = (r.get("id"), label, match_hash(hit))
             if key in ok and label == "long-number" and len(hit) in _NEVER_ACK_DIGITS:
                 used.add(key); errs.append(f"{r.get('id')}: a {len(hit)}-digit number (SSN, phone or card length) cannot be acknowledged")
@@ -212,7 +231,7 @@ def scan_facts(facts, acks=()):
             if key in ok: used.add(key); continue
             errs.append(f"{r.get('id')}: forbidden identifier ({label}) in the fact store")
     for key, i in ok.items():
-        if key not in used: errs.append(f"scan acknowledgement {i}: matches nothing in {key[0]}; remove it")
+        if privacy and key not in used: errs.append(f"scan acknowledgement {i}: matches nothing in {key[0]}; remove it")
     return errs
 
 def _is_date(s): 
@@ -273,7 +292,8 @@ def _common(r, errs, where, today=None):
         errs.append(f"{where}: confidence 'inferred' needs a gap {{missing, who, where}} (rule 9)")
     if gap is not None and not (isinstance(gap, dict) and all(gap.get(k) for k in ("missing", "who", "where"))):
         errs.append(f"{where}: gap must name missing, who and where")
-    for label, m in scan_record(r):
+    # graph files are checked store-wide, so secrets only: the privacy filter never re-checks what is stored
+    for label, m in scan_record(r, privacy=False):
         errs.append(f"{where}: forbidden identifier ({label}): {m[:40]!r}")
 
 def validate_nodes(nodes, today=None):
@@ -283,6 +303,7 @@ def validate_nodes(nodes, today=None):
         i = n.get("id", "")
         if not isinstance(i, str) or not ID_RE.match(i): errs.append(f"{w}: bad id"); i = str(i)
         elif n.get("type") != NODE_TYPES[i.split("-", 1)[0]]: errs.append(f"{w}: type does not match id prefix")
+        if re.search(r"\d{5,}", i): errs.append(f"{w}: an id is a readable slug, never a number (no run of 5 or more digits)")
         if i in seen: errs.append(f"{w}: duplicate id")
         seen.add(i)
         if not n.get("label"): errs.append(f"{w}: label required")

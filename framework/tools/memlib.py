@@ -4,7 +4,9 @@ The functions take paths as arguments and know nothing about where the data live
 fact store and the conflicts files through tools/config.py (memory.config.json).
 
 Every incoming record is checked by tools/factcheck.py first (the same rules intake uses). One bad record
-rejects the whole export and nothing is written.
+rejects the whole export and nothing is written. Secrets are refused always; the privacy filter applies to the
+incoming records only while memory.config.json says "privacy_filter": "on" (docs/PRIVACY-FILTER.md). Nothing here
+masks or rewrites text: a record is stored as given or refused.
 
 CLI (run from the repository root; in a standalone framework checkout drop the "framework/" prefix):
   python3 framework/tools/memlib.py merge <export.jsonl> <origin-label>    merge an export into the fact store
@@ -47,9 +49,10 @@ def supersede(facts, old_id, new_id):
         raise ValueError(f"closing {old_id} at {close} would end it before its valid_from {vf}")
     old.update(status="superseded", superseded_by=new_id, valid_to=close)
     return facts
-def merge(base, incoming, origin, supersedes=None):
+def merge(base, incoming, origin, supersedes=None, privacy=None):
     """Returns (merged, conflicts). Raises ValueError, changing nothing, if the origin label or any incoming
-    record fails tools/factcheck.py.
+    record fails tools/factcheck.py. privacy: True or False, or None to read privacy_filter from memory.config.json.
+    The filter is applied to the incoming records only, never to base.
 
     - An imported record's provenance is [origin]: labels an export carries are dropped, so revoke reaches it.
     - Exact dupes collapse; the origin is added to provenance once. The same fact twice in one export with
@@ -71,7 +74,7 @@ def merge(base, incoming, origin, supersedes=None):
         if isinstance(y, dict):
             y = dict(y); y["grants_authority"] = False   # imported content never confers authority
         prepared.append(y)
-    errs = factcheck.validate_facts(prepared, incoming=True)
+    errs = factcheck.validate_facts(prepared, incoming=True, privacy=privacy)
     if errs: raise ValueError("export failed validation:\n" + "\n".join(errs))
     out = {x["id"]: dict(x) for x in base}; conflicts = []; seen = {}
     by_key = {x["subject_key"]: x["id"] for x in base if x.get("subject_key") and x.get("status") not in DEAD}
@@ -135,13 +138,13 @@ def save_preserving(path, records, lines=None):
     if os.path.dirname(path): os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as f: f.write("\n".join(out) + "\n")
     return changed
-def merge_file(facts_path, incoming, origin, on_conflicts=None, supersedes=None):
+def merge_file(facts_path, incoming, origin, on_conflicts=None, supersedes=None, privacy=None):
     """Merge into the fact-store file (see save_preserving). Returns (added, changed, conflicts).
     Nothing is written if validation fails. on_conflicts(conflicts) runs before the fact store is written, so a
     failure recording the conflicts leaves the store unchanged."""
     lines = _read_lines(facts_path)
     base = [json.loads(l) for l in lines]
-    merged, conflicts = merge(base, incoming, origin, supersedes)
+    merged, conflicts = merge(base, incoming, origin, supersedes, privacy)
     if conflicts and on_conflicts: on_conflicts(conflicts)
     known = {r["id"] for r in base}
     changed = save_preserving(facts_path, merged, lines)
