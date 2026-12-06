@@ -134,12 +134,38 @@ class T(unittest.TestCase):
 
     # --- validation (issue 30): the merge path runs the shared fact checks ---
 
-    def merge_err(self, incoming, origin="provider-a"):
-        with self.assertRaises(ValueError) as cm: m.merge([], incoming, origin)
+    def merge_err(self, incoming, origin="provider-a", privacy=True):
+        """privacy=True: the privacy filter on, as the tests of its rules need; off-mode tests pass privacy=False."""
+        with self.assertRaises(ValueError) as cm: m.merge([], incoming, origin, privacy=privacy)
         return str(cm.exception)
 
     def test_rejects_forbidden_identifier(self):
         self.assertIn("forbidden identifier", self.merge_err([F("Reach him at someone@example.com any time.")]))
+
+    def test_privacy_filter_off_stores_as_given(self):
+        """Off (the default): emails, phones, addresses, estate and health details merge as given; secrets never do."""
+        recs = [F("Reach him at someone@example.com any time."), F("Call 212-555-0100 after six."),
+                F("Lives at 12 Oak Hollow Way since 2020."), F("The living trust names a successor trustee."),
+                F("A plain enough fact.", category="estate"), F("Child was diagnosed with something in 2025.", tier=3)]
+        merged, conflicts = m.merge([], recs, "provider-a", privacy=False)
+        self.assertEqual(({x["text"] for x in merged}, conflicts), ({r["text"] for r in recs}, []))
+        self.assertTrue(all(x["text"] == r["text"] for x, r in zip(sorted(merged, key=lambda x: x["id"]),
+                                                                  sorted(recs, key=lambda x: x["id"]))))   # never masked
+        for bad in ("The password is hunter2 for now.", "Card 4111 1111 1111 1111 pays the fee.",
+                    "The account number 12345678 is the checking one.", "SSN 123-45-6789 is on the form."):
+            self.assertIn("forbidden identifier", self.merge_err([F(bad)], privacy=False), bad)
+
+    def test_turning_the_filter_on_is_not_retroactive(self):
+        """Records stored while the filter was off stay byte-identical; only the new records are held to it."""
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "f.jsonl")
+            old = F("Reach him at someone@example.com any time.")
+            m.merge_file(p, [old], "provider-a", privacy=False)
+            before = open(p).read()
+            added, changed, _ = m.merge_file(p, [F("Walks daily.")], "provider-b", privacy=True)
+            self.assertEqual((added, changed), (1, 0))
+            self.assertTrue(open(p).read().startswith(before))
+            with self.assertRaises(ValueError): m.merge_file(p, [F("Call 212-555-0100 after six.")], "provider-c", privacy=True)
 
     def test_rejects_bad_values(self):
         for bad, why in [({"kind": "owner-order"}, "bad kind"), ({"category": "secrets"}, "bad category"),
@@ -233,7 +259,7 @@ class T(unittest.TestCase):
             p = os.path.join(t, "f.jsonl")
             with open(p, "w") as f: f.write(json.dumps(F("Stored fact.")) + "\n")
             before = open(p).read()
-            with self.assertRaises(ValueError): m.merge_file(p, [good, F("Call 555-555-0100 later.")], "provider-a")
+            with self.assertRaises(ValueError): m.merge_file(p, [good, F("The password is hunter2 for now.")], "provider-a")
             self.assertEqual(open(p).read(), before)
 
     def test_rejects_invisible_characters(self):
@@ -387,7 +413,7 @@ class Cli(unittest.TestCase):
         m.dump([F("Likes juice.", subject_key="drink.cold"), F("Likes squash.", subject_key="drink.cold")], self.exp)
         self.assertEqual(self.run_cli("merge", self.exp, "provider-c")[0], 0)
         self.assertEqual(len(json.load(open(config.path("conflicts_pending")))), 2)       # appended, not overwritten
-        m.dump([F("Mail me at someone@example.com please.")], self.exp)
+        m.dump([F("The password is hunter2 for the club.")], self.exp)
         before = open(config.path("facts")).read()
         rc, out = self.run_cli("merge", self.exp, "provider-d")
         self.assertEqual(rc, 1); self.assertIn("forbidden identifier", out)

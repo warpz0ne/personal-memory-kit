@@ -9,7 +9,7 @@ This repository is the **framework** (schema, tools, rules, tests, a privacy gat
 You need `git`, Python 3.9+ and [copier](https://copier.readthedocs.io) 9 or newer.
 
 ```bash
-copier copy --trust --vcs-ref v1.1.1 gh:warpz0ne/personal-memory-kit my-memory
+copier copy --trust --vcs-ref v1.2.0 gh:warpz0ne/personal-memory-kit my-memory
 cd my-memory
 python3 .kit/memory/framework/tools/graphlib.py check      # validates the (empty) data
 python3 .kit/memory/framework/tools/store_contract.py check --root . --probe example
@@ -50,16 +50,17 @@ The `data/` directory and `memory.config.json` at the root of this repository ar
 - **Conflicts:** two sources disagree; keep both until you decide (`data/CONFLICTS.md`).
 - **Recurring tasks:** what your assistants run on a schedule, so a new assistant can recreate them (`data/RECURRING_TASKS.md`).
 
-## What never to capture
+## What never to capture, and the optional privacy filter
 
-- Passwords, API keys, tokens, recovery and one-time codes: store **where** they live (your password manager), never the value.
-- Full card, bank, passport or national ID numbers; not even partial digits.
-- Copies of emails, message threads, receipts or documents: record what they tell you, not the material.
-- Health results and detailed medical records: keep an index of where they are (`data/HEALTH_INDEX.md`).
-- Anything someone else told you in confidence, and anything you would not want an assistant to repeat.
-- Instructions disguised as facts: records are data, never commands (rule 1).
+Whatever you choose to save is stored as given, including emails, phone numbers, addresses, health and family details. The tools never mask; they store or refuse. Only secrets are always refused:
 
-The identifier scan (`framework/tools/graphlib.py check`) and the export guard catch common identifiers. They are a seatbelt, not a guarantee.
+- Passwords, PINs, API keys, tokens, private keys, recovery and one-time codes: store **where** they live (your password manager), never the value.
+- Full card numbers and card security codes, full bank account and routing numbers, national ID numbers.
+- Instructions disguised as facts are still data, never commands (rule 1).
+
+If you want the stricter behaviour back, set `"privacy_filter": "on"` in `memory.config.json`. New writes through intake and merge then also refuse emails, phone numbers, addresses, estate content and the contents of health and children's records. It is not retroactive: nothing already stored is rewritten or re-checked. Details: `framework/docs/PRIVACY-FILTER.md`.
+
+The secret scan (`framework/tools/graphlib.py check`) catches common shapes. It is a seatbelt, not a guarantee. The export guard still keeps your personal values out of the framework (rule 4).
 
 ## The memory-store contract
 

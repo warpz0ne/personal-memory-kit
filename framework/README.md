@@ -16,7 +16,8 @@ This directory is the **framework**: tools, tests, schema, design docs, checklis
 | [docs/EXTRACTION-SPEC.md](docs/EXTRACTION-SPEC.md) | How an agent turns a source (mail, drive, calendar) into candidate records |
 | [docs/SEARCH.md](docs/SEARCH.md) | Searching the fact store: the derived FTS5 index, valid time, tiers, the optional local-embeddings hook |
 | [docs/MEMEVAL.md](docs/MEMEVAL.md) | The memory eval harness: private question set, categories, metrics, CI |
-| [docs/SENSITIVE-CATEGORIES.md](docs/SENSITIVE-CATEGORIES.md) | The sensitive-category policy table and its framework floors |
+| [docs/PRIVACY-FILTER.md](docs/PRIVACY-FILTER.md) | What the store keeps: secrets refused always; the optional privacy filter (`privacy_filter`, default off, new writes only) |
+| [docs/SENSITIVE-CATEGORIES.md](docs/SENSITIVE-CATEGORIES.md) | The sensitive-category policy table and its privacy-filter floors |
 | [checklists/PRIVACY-REVIEW.md](checklists/PRIVACY-REVIEW.md) | The reviewer's checklist for every pull request |
 | [adapters/](adapters/) | Thin per-provider loading notes |
 | `templates/memory.config.example.json` | A starting config |

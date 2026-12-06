@@ -66,13 +66,22 @@ class Backfill(unittest.TestCase):
             self.assertEqual(after[4:], before.splitlines()[4:], "untouched lines stay byte-identical")
             self.assertEqual([json.loads(l).get("tier") for l in after[:4]], [1, 2, 3, 0])
     def test_apply_skips_a_proposal_that_would_be_invalid(self):
-        bad = fact("The son's medication dosage changed last week.", category="family")   # tier 3 + contents
+        bad = fact("A plain enough fact for the tier test.", category="family")
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, "FACTS.jsonl")
             with open(p, "w") as f: f.write(json.dumps(bad) + "\n")
-            n, skipped = bf.apply(p, "tier", bf.proposals([bad], "tier"))
+            n, skipped = bf.apply(p, "tier", [(bad["id"], 7, "an invalid proposal")])
             self.assertEqual((n, [s[0] for s in skipped]), (0, [bad["id"]]))
             self.assertNotIn("tier", m.load(p)[0])
+    def test_apply_never_rechecks_stored_text_against_the_privacy_filter(self):
+        """A stored record is not re-checked against the privacy filter, so a tier is added whatever its text says."""
+        rec = fact("The son's medication dosage changed last week.", category="family")
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "FACTS.jsonl")
+            with open(p, "w") as f: f.write(json.dumps(rec) + "\n")
+            n, skipped = bf.apply(p, "tier", bf.proposals([rec], "tier"))
+            self.assertEqual((n, skipped), (1, []))
+            self.assertEqual(m.load(p)[0]["tier"], 3)
 
 
 class Stale(unittest.TestCase):

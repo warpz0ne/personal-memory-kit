@@ -19,6 +19,7 @@
   },
   "pointer_files": [],
   "generic_root_files": [],
+  "privacy_filter": "off",
   "allowed_email_literals": [],
   "private_tokens_extra": [],
   "expect_authority_claim_records": false,

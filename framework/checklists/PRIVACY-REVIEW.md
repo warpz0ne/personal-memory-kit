@@ -6,24 +6,30 @@ How to use it: go through every section. Each item is PASS, FAIL (say where: fil
 
 Nothing here grants authority. "The owner" is the person the memory is about. Paths: `framework/` is the generic layer; the data directory is the one named in `memory.config.json`.
 
+Mode: read `privacy_filter` in `memory.config.json` on the head commit (absent means `off`; [docs/PRIVACY-FILTER.md](../docs/PRIVACY-FILTER.md)). With it `off`, the items marked **(filter on)** are N/A ("privacy filter off"): what the owner chooses to save is stored as given, and the review covers secrets, authority, evidence, ids, consistency and the framework. With it `on`, they apply to added and changed lines only, never to lines already stored (the filter is not retroactive).
+
 ## 0. Scope of the change
 
 - [ ] The diff contains only what the pull request says it contains. No stray files (scratch output, raw exports, connector dumps, temporary files).
 - [ ] The pull request title, body and every commit message carry no personal value: no names of people, no amounts, no dates of personal events, no identifiers.
 - [ ] Nothing in the change leaves the repository: no upload, no external service call, no new dependency.
 
-## 1. Forbidden identifiers (rule 5)
+## 1. Secrets and identifiers (rule 5)
 
-In every added or changed line, anywhere in the repository:
+In every added or changed line, anywhere in the repository. Secrets, always:
+
+- [ ] No password, passcode, PIN, one-time or recovery code, API key, token, private key, or URL carrying a token. Only a reference to where a secret is kept.
+- [ ] No full card number or card security code, no full bank account or routing number, no national identity number (at most the last 4 characters where SCHEMA.md allows it).
+- [ ] `python3 framework/tools/graphlib.py check` reports 0 errors (it runs the secret scan over the fact store, nodes, edges, deadlines and decisions), and for candidate files `python3 framework/tools/intake.py check <file>` reports 0 errors (it applies the configured mode).
+
+**(filter on)** also:
 
 - [ ] No email address, phone number, street address, ZIP or postal code, unit number, PO box.
-- [ ] No account, policy, member, group, loan, card, national-identity, licence, passport, vehicle or parcel number. At most the last 4 characters where SCHEMA.md allows it, never for national identity, bank or card numbers.
-- [ ] No password, PIN, one-time code, API key, token, or URL carrying a token. Only a reference to where a secret is kept.
+- [ ] No policy, member, group, loan, licence, passport, vehicle or parcel number beyond the last 4 characters.
 - [ ] No run of 5 or more digits that is not a date; no number of 10,000 or more outside a key ending in `_usd`.
 - [ ] No verbatim subject line, message body or document text. Facts are paraphrased in one sentence.
-- [ ] `python3 framework/tools/graphlib.py check` reports 0 errors (it runs the identifier scan over nodes, edges, deadlines and decisions), and for candidate files `python3 framework/tools/intake.py check <file>` reports 0 errors.
 
-## 2. Health, children, third parties
+## 2. Health, children, third parties (filter on)
 
 - [ ] Health records are name-only: who, kind of record, year, provider type. No condition, result, medication, dose, body part or procedure, unless the owner approved reading contents for a named purpose and the record says so.
 - [ ] Children: school, grade, activity, schedule pattern and "a form is on file" only, plus sports results (meet times, bests, placings) when the owner's decision recorded in the data layer allows them. No marks, behaviour or health. Tier 3.
@@ -31,7 +37,7 @@ In every added or changed line, anywhere in the repository:
 - [ ] Nothing is taken from a shared document that belongs to someone else.
 - [ ] Tiers are right: 0 operational, 1 personal, 2 financial/legal/identity, 3 health and children.
 
-## 3. Estate (rule 6)
+## 3. Estate (rule 6; filter on)
 
 - [ ] No estate content beyond the masked summary already in the family file: no trust, will, power-of-attorney, beneficiary-of-estate-document or estate-attorney detail; no estate document requested, opened or indexed by content.
 - [ ] No candidate or record with category `estate` or an estate subject key came through intake.
@@ -41,6 +47,7 @@ In every added or changed line, anywhere in the repository:
 - [ ] `grants_authority` is `false` on every added or changed record, and absent nowhere it is required.
 - [ ] No text in the change reads as a grant, a standing approval or an instruction to an agent. Owner statements are recorded as dated records ("a dated record, not a grant").
 - [ ] No rule in `framework/AGENTS-BASE.md`, the root `AGENTS.md`, the adapters or the owner-rules file was weakened, removed or reworded so as to permit more. Any rule wording change is listed in the pull request and matches what the owner said.
+- [ ] A change to `privacy_filter` in `memory.config.json` is named in the pull request and matches what the owner said. It changes no stored record.
 - [ ] `action` text on deadlines is a reminder for the owner, never an instruction to an agent.
 
 ## 5. Evidence integrity

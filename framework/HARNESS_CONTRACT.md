@@ -138,7 +138,7 @@ The harness or agent that built a pull request never merges its own pull request
 | I2 | Tombstoned records are **never resurrected** | `merge()` skips reimport of tombstoned ids |
 | I3 | Same `subject_key` + different `text` → `conflict-pending` + decision card; **existing record never silently overwritten** | `merge()` sets status, caller must escalate |
 | I4 | `excerpt-nonauthoritative` records are **never promoted** to authoritative status by merge | `merge()` preserves incoming status; `factcheck.py` rejects a truncated record with any other status |
-| I4a | Every imported record passes the shared fact checks (values, id, rule 5 identifiers, rule 6 estate, tier 3) | `merge()` and `intake.py apply` call `tools/factcheck.py`; one failure rejects the batch |
+| I4a | Every imported record passes the shared fact checks (values, id, rule 5 secrets; while `privacy_filter` is on, also the privacy-filter identifiers, rule 6 estate and tier 3 contents, for new records only) | `merge()` and `intake.py apply` call `tools/factcheck.py`; one failure rejects the batch |
 | I5 | No personal data (names, birthdates, financials, contact refs) is embedded in this contract, in any file under `framework/`, or in generic harness/template repos | Architectural: harness reads only paths/commands; `tests/test_framework_guard.py` |
 | I6 | `MANIFEST.sha256` is regenerated after every content change | `update_manifest.py` must be run before commit |
 | I7 | All tests pass before any PR merge | CI or manual: `python3 -m unittest discover -s $FW/tests` |

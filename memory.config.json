@@ -28,6 +28,7 @@
     "CLAUDE.md",
     "README.md"
   ],
+  "privacy_filter": "off",
   "allowed_email_literals": [],
   "private_tokens_extra": [],
   "expect_authority_claim_records": false,

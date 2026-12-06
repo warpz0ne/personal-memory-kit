@@ -59,11 +59,12 @@ Only dated obligations: renewals, premiums, filings, expiries, enrolment windows
 
 **Record:** facts about the owner and the household: what the owner does, owns (by institution and type), pays for, is enrolled in, plans, decided and why; where things are (document X is in drive folder Y); dated obligations; the owner's preferences and principles in the owner's own words; relationships to other people (name, relationship, context) only as far as needed.
 
-**Never record (skip the item, count it in the report):**
+**Never record, filter on or off (skip the item, count it in the report):** secrets (rule 5, [PRIVACY-FILTER.md](PRIVACY-FILTER.md)): passwords, PINs, one-time and recovery codes, full card and account numbers, card security codes, national identity numbers, API keys, tokens, private keys, and links that carry a token. Credentials, one-time codes, password resets and security alerts are not opened.
 
-- Email addresses, phone numbers, street addresses, ZIP codes, account / policy / member / group / loan / ID / card numbers (last 4 only where SCHEMA.md allows), passwords, codes, PINs, links, subject lines verbatim, file names that contain any of those.
+**Also skip while the privacy filter is on** (`privacy_filter` is `"on"`; with it off, the default, the items below may be recorded when the owner wants them kept):
+
+- Email addresses, phone numbers, street addresses, ZIP codes, policy / member / group / loan / ID numbers (last 4 only where SCHEMA.md allows), links, subject lines verbatim, file names that contain any of those.
 - Message bodies or document text copied wholesale. Paraphrase the fact in one sentence.
-- Credentials, one-time codes, password resets, security alerts: do not open (skip by sender type or subject pattern).
 - Estate content (trusts, wills, powers of attorney, beneficiaries of estate documents, estate attorneys): skip entirely; count it. Rule 6.
 - Third parties' private matters (their health, money, family, work problems), even when they appear in the owner's mail. Other people appear only as a relationship and the context of the owner's decision.
 - Health and children's records: name-only by default — who, kind of record, year, provider type. No conditions, results, medications, body parts, procedures. Tier 3. (Reading contents needs a purpose the owner approved; the owner's decision on this is recorded in the data layer.)

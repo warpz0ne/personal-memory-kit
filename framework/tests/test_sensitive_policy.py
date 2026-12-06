@@ -24,7 +24,8 @@ class Policy(unittest.TestCase):
         for cat, field, value in (("estate", "extracted", "yes"), ("estate", "extracted", "index-only"),
                                   ("health", "extracted", "yes"), ("health", "tier", 2), ("children", "tier", 1)):
             pol = template(); row(pol, cat)[field] = value
-            self.assertTrue(sp.validate(pol), (cat, field, value))
+            self.assertTrue(sp.validate(pol, privacy=True), (cat, field, value))
+            self.assertEqual(sp.validate(pol, privacy=False), [], (cat, field, value))   # filter off: the owner's table
         pol = template(); row(pol, "children")["proactive_use"] = "allowed"
         self.assertTrue(sp.validate(pol))
         pol = template(); row(pol, "location")["tier"] = 3                      # tightening is fine
@@ -42,7 +43,10 @@ class Policy(unittest.TestCase):
         self.assertTrue(sp.validate([]))
     def test_notes_are_scanned_for_identifiers(self):
         pol = template(); row(pol, "location")["notes"] = "Home is 12 Oak Hollow Way."
-        self.assertTrue(any("forbidden identifier" in e for e in sp.validate(pol)))
+        self.assertTrue(any("forbidden identifier" in e for e in sp.validate(pol, privacy=True)))
+        self.assertEqual(sp.validate(pol, privacy=False), [])
+        row(pol, "location")["notes"] = "The password is hunter2."
+        self.assertTrue(any("forbidden identifier" in e for e in sp.validate(pol, privacy=False)))
     def test_rule_for(self):
         self.assertEqual(sp.rule_for(template(), "health")["tier"], 3)
         self.assertIsNone(sp.rule_for(template(), "unknown"))

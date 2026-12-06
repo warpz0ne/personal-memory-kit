@@ -349,6 +349,8 @@ Failure handling: a failed run leaves the watermark untouched and reports to the
 
 ### 4.1 Privacy tiers
 
+Tiers always set what a reader sees (`search.py --max-tier`). The handling column's limits on what is recorded (estate, T3 name-only, other people's private matters, identifier numbers) are the privacy filter: they bind new writes only while `privacy_filter` is `"on"` ([PRIVACY-FILTER.md](PRIVACY-FILTER.md)). Secrets are never recorded, in any tier.
+
 | Tier | What | Handling |
 |---|---|---|
 | **T0** operational | agent rules, routing, project decisions, tool setup | read and record freely |

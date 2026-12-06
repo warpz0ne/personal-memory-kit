@@ -49,13 +49,13 @@ class Nodes(unittest.TestCase):
                     "the password is hunter2", "PIN 4821", "card 4111 1111 1111 1111", "VIN 1HGCM82633A004352",
                     "policy LP-0042391755", "member id a123456789", "EIN 12-3456789", "+91 98765 43210",
                     "https://example.com/file?token=abc"):
-            self.assertTrue(g.validate_nodes([node(attrs={"note": bad})]), bad)
+            self.assertTrue(g.scan_record(node(attrs={"note": bad})), bad)            # the full scan (privacy filter on)
     def test_more_identifier_shapes_rejected(self):
         for bad in ("PIN is 4821", "the password is hunter", "password hunter2", "12 Oak Hollow Way", "7 Elm Court",
                     "221B Baker Street", "Apt 4B", "+44 20 7946 0958", "1234-5678-9012"):
-            self.assertTrue(g.validate_nodes([node(attrs={"note": bad})]), bad)
+            self.assertTrue(g.scan_record(node(attrs={"note": bad})), bad)
         self.assertTrue(g.validate_nodes([node(provenance=[{"src": "source:x:123-45-6789", "date": "2026-01-13"}])]))
-        self.assertTrue(g.validate_nodes([node(attrs={"account_usd": 123456789012})]))
+        self.assertTrue(g.scan_record(node(attrs={"account_usd": 123456789012})))
         self.assertTrue(g.validate_nodes([node(attrs={"src": "account 123456789 at 12 Oak Hollow Way"})]))   # not provenance
         self.assertTrue(g.validate_nodes([node(**{"provenance[]": {"src": "account 123456789"}})]))
         self.assertTrue(g.validate_nodes([node(id="per-test-person\n")]))
@@ -74,8 +74,8 @@ class Nodes(unittest.TestCase):
         g.overdue(bad, datetime.date(2027, 1, 1)); g.stale(bad, datetime.date(2027, 1, 1)); g.gaps(bad)
         g.upcoming(bad, datetime.date(2027, 1, 1))
     def test_numbers_are_scanned_too(self):
-        self.assertTrue(g.validate_nodes([node(attrs={"account_number": 123456789012})]))
-        self.assertTrue(g.validate_nodes([node(attrs={"anything": 54321})]))
+        self.assertTrue(g.scan_record(node(attrs={"account_number": 123456789012})))
+        self.assertTrue(g.scan_record(node(attrs={"anything": 54321})))
         self.assertEqual(g.validate_nodes([node(attrs={"face_amount_usd": 750000, "count": 82})]), [])
     def test_digit_runs_in_ids_rejected(self):
         self.assertTrue(g.validate_nodes([node(id="acct-bank-1234567890", type="account")]))
@@ -87,7 +87,26 @@ class Nodes(unittest.TestCase):
     def test_connector_source_ids_allowed_in_provenance_only(self):
         ok = node(provenance=[{"src": "source:drive:1AbC9876543Zq", "date": "2026-01-13"}])
         self.assertEqual(g.validate_nodes([ok]), [])
-        self.assertTrue(g.validate_nodes([node(attrs={"note": "file 1AbC9876543Zq"})]))
+        self.assertTrue(g.scan_record(node(attrs={"note": "file 1AbC9876543Zq"})))
+    def test_graph_files_refuse_secrets_only(self):
+        """Graph files are checked store-wide, so they get the secret scan only: the privacy filter never re-checks what
+        is stored (docs/PRIVACY-FILTER.md)."""
+        for ok in ("reach me at someone@example.com", "call 212-555-0100", "123 Main Street", "PO Box 4421",
+                   "Anytown ZZ 62701", "+91 98765 43210", "Apt 4B", "member id a123456789"):
+            self.assertEqual(g.validate_nodes([node(attrs={"note": ok})]), [], ok)
+        self.assertEqual(g.validate_nodes([node(attrs={"anything": 54321})]), [])
+        for bad in ("123-45-6789", "password: hunter2", "the password is hunter2", "PIN 4821", "card 4111 1111 1111 1111",
+                    "https://example.com/file?token=abc", "account number 12345678", "routing 021000021",
+                    "cvv 123", "one-time code 482913"):
+            self.assertTrue(g.validate_nodes([node(attrs={"note": bad})]), bad)
+    def test_new_secret_shapes(self):
+        """Private keys and vendor token shapes are secrets (built at run time so no scanner flags this file)."""
+        for t in ("-----BEGIN " + "RSA PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----",
+                  "key " + "gh" + "p_" + "a1B2" * 9, "key " + "AK" + "IA" + "ABCDEFGHIJKLMNOP",
+                  "key " + "sk" + "-" + "x9Y8" * 6, "token " + "xo" + "xb-" + "1234-abcdEFGH"):
+            self.assertTrue(set(lab for lab, _ in g.scan_forbidden(t, privacy=False)) & g.SECRET_LABELS, t)
+        for ok in ("account ending in 1234", "the account opened in 2019", "a task-management app", "no password is needed"):
+            self.assertEqual(g.scan_forbidden(ok, privacy=False), [], ok)
     def test_types_and_date_sanity(self):
         self.assertTrue(g.validate_nodes([node(tier=True)]))
         self.assertTrue(g.validate_nodes([node(id=7)]))
@@ -125,50 +144,50 @@ class FactStoreScan(unittest.TestCase):
         for bad in ("Write to someone@example.org today.", "Mail him at a.b@example.co.uk", "call 212-555-0100",
                     "SSN 123-45-6789", "card 4111111111111111", "lives at 123 Main Street", "account 123456789",
                     "the password is hunter2", "PO Box 4421"):
-            self.assertTrue(g.scan_facts([self.fact(bad)]), bad)
-        self.assertEqual(g.scan_facts([self.fact("Prefers plain language; reviewed on 2026-01-02 for $7,250.")]), [])
+            self.assertTrue(g.scan_facts([self.fact(bad)], privacy=True), bad)
+        self.assertEqual(g.scan_facts([self.fact("Prefers plain language; reviewed on 2026-01-02 for $7,250.")], privacy=True), [])
     def test_label_fields_get_the_hard_rules_only(self):
         self.assertEqual(g.scan_facts([self.fact("A plain fact.", source="source:gmail:18c2f4a9b7e1d0aa",
-                                                 provenance=["claude-20260108"])]), [])
+                                                 provenance=["claude-20260108"])], privacy=True), [])
         for k, v in (("source", "from someone@example.com"), ("learned_by", "call 212-555-0100"),
                      ("provenance", ["card 4111111111111111"]), ("source_ref", "123-45-6789"),
                      ("source", "letter to 123 Main Street"), ("source", "PO Box 4421"), ("source", "Apt 4B"),
                      ("source", "https://example.com/f?token=abc"), ("learned_by", "password is hunter2"),
                      ("source", "pin 4821"), ("source", "account 123456789"), ("source", "card_4111111111111111"),
                      ("source", "acct123456789"), ("source_ref", "card4111111111111111")):
-            self.assertTrue(g.scan_facts([self.fact("A plain fact.", **{k: v})]), (k, v))
-        self.assertEqual(g.scan_facts([self.fact("A plain fact.", learned_by="session 20260108")]), [])   # a date tag
-        self.assertEqual(g.scan_facts([self.fact("A plain fact.", source="source:mail:f1234567")]), [])  # a hex message id
+            self.assertTrue(g.scan_facts([self.fact("A plain fact.", **{k: v})], privacy=True), (k, v))
+        self.assertEqual(g.scan_facts([self.fact("A plain fact.", learned_by="session 20260108")], privacy=True), [])   # a date tag
+        self.assertEqual(g.scan_facts([self.fact("A plain fact.", source="source:mail:f1234567")], privacy=True), [])  # a hex message id
     def ack(self, match, label="alphanumeric-id", **k):
         a = {"id": "pm-" + "a" * 12, "label": label, "sha256": g.match_hash(match), "reason": "a bot's system id"}
         a.update(k); return a
     def test_acknowledged_shape_match_passes(self):
         f = [self.fact("Bot id ab12cd34ef56 was created.")]
-        self.assertTrue(g.scan_facts(f))
-        self.assertEqual(g.scan_facts(f, [self.ack("ab12cd34ef56")]), [])
-        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef57")]))                         # another match: not covered
-        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef56", id="pm-" + "b" * 12)]))    # another record: not covered
+        self.assertTrue(g.scan_facts(f, privacy=True))
+        self.assertEqual(g.scan_facts(f, [self.ack("ab12cd34ef56")], privacy=True), [])
+        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef57")], privacy=True))                         # another match: not covered
+        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef56", id="pm-" + "b" * 12)], privacy=True))    # another record: not covered
     def test_hard_identifiers_cannot_be_acknowledged(self):
         for t, lab in (("Write to someone@example.com", "email"), ("SSN 123-45-6789", "ssn"),
                        ("card 4111111111111111", "card-number"), ("call 212-555-0100", "phone")):
             m = [h for l, h in g.scan_forbidden(t) if l == lab][0]
-            errs = g.scan_facts([self.fact(t)], [self.ack(m, label=lab)])
+            errs = g.scan_facts([self.fact(t)], [self.ack(m, label=lab)], privacy=True)
             self.assertTrue(any("cannot be acknowledged" in e for e in errs), lab)
     def test_identifier_length_digit_runs_cannot_be_acknowledged(self):
         for t, m in (("ref 123456789 noted", "123456789"), ("ref 2125550100 noted", "2125550100"),
                      ("ref 12125550100 noted", "12125550100"), ("ref 123456789012 noted", "123456789012")):
-            errs = g.scan_facts([self.fact(t)], [self.ack(m, label="long-number")])
+            errs = g.scan_facts([self.fact(t)], [self.ack(m, label="long-number")], privacy=True)
             self.assertTrue(any("cannot be acknowledged" in e for e in errs), t)
-        self.assertEqual(g.scan_facts([self.fact("ref 12345678 noted")], [self.ack("12345678", label="long-number")]), [])
+        self.assertEqual(g.scan_facts([self.fact("ref 12345678 noted")], [self.ack("12345678", label="long-number")], privacy=True), [])
     def test_duplicate_nonstring_and_leaky_acknowledgements_are_errors(self):
         f = [self.fact("Bot id ab12cd34ef56 was created.")]
-        self.assertTrue(any("repeats" in e for e in g.scan_facts(f, [self.ack("ab12cd34ef56"), self.ack("ab12cd34ef56")])))
-        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef56", id=5)]))
-        self.assertTrue(any("reason itself" in e for e in g.scan_facts(f, [self.ack("ab12cd34ef56", reason="see someone@example.com")])))
+        self.assertTrue(any("repeats" in e for e in g.scan_facts(f, [self.ack("ab12cd34ef56"), self.ack("ab12cd34ef56")], privacy=True)))
+        self.assertTrue(g.scan_facts(f, [self.ack("ab12cd34ef56", id=5)], privacy=True))
+        self.assertTrue(any("reason itself" in e for e in g.scan_facts(f, [self.ack("ab12cd34ef56", reason="see someone@example.com")], privacy=True)))
     def test_stale_and_malformed_acknowledgements_are_errors(self):
-        self.assertTrue(any("matches nothing" in e for e in g.scan_facts([self.fact("A plain fact.")], [self.ack("ab12cd34ef56")])))
+        self.assertTrue(any("matches nothing" in e for e in g.scan_facts([self.fact("A plain fact.")], [self.ack("ab12cd34ef56")], privacy=True)))
         for bad in ({"id": "pm-x"}, self.ack("x", reason=""), self.ack("x", sha256="abc"), dict(self.ack("x"), extra=1)):
-            self.assertTrue(g.scan_facts([], [bad]), bad)
+            self.assertTrue(g.scan_facts([], [bad], privacy=True), bad)
     def test_check_all_scans_the_fact_store(self):
         import tempfile, json as j
         with tempfile.TemporaryDirectory() as t:
@@ -180,7 +199,31 @@ class FactStoreScan(unittest.TestCase):
             finally:
                 if old is None: os.environ.pop("MEMORY_ROOT", None)
                 else: os.environ["MEMORY_ROOT"] = old
-        self.assertTrue(any("forbidden identifier (phone) in the fact store" in e for e in errs), errs)
+        self.assertEqual(errs, [])      # store-wide: secrets only, so a phone number stored with the filter off stays valid
+
+    def test_check_all_refuses_secrets_in_the_fact_store(self):
+        import tempfile, json as j
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "store"))
+            with open(os.path.join(t, "store", "FACTS.jsonl"), "w") as f:
+                f.write(j.dumps(self.fact("The password is hunter2 for now.")) + "\n")
+            cfg = config.load_config(); cfg = dict(cfg, data_dir="store"); old = os.environ.get("MEMORY_ROOT")
+            os.environ["MEMORY_ROOT"] = t
+            try: errs, _ = g.check_all(dict(cfg))
+            finally:
+                if old is None: os.environ.pop("MEMORY_ROOT", None)
+                else: os.environ["MEMORY_ROOT"] = old
+        self.assertTrue(any("forbidden identifier (secret) in the fact store" in e for e in errs), errs)
+
+    def test_store_wide_scan_is_secrets_only_and_keeps_old_acknowledgements_quiet(self):
+        """Turning the filter on is not retroactive: the store-wide scan never applies it, and a shape acknowledgement
+        written under the old full scan is not reported as unused."""
+        f = [self.fact("Write to someone@example.org; call 212-555-0100; bot id ab12cd34ef56.")]
+        self.assertEqual(g.scan_facts(f), [])
+        self.assertEqual(g.scan_facts(f, [self.ack("ab12cd34ef56")]), [])
+        self.assertEqual(g.scan_facts([self.fact("A plain fact.")], [self.ack("ab12cd34ef56")]), [])
+        self.assertTrue(g.scan_facts([self.fact("SSN 123-45-6789")]))
+        self.assertTrue(g.scan_facts([self.fact("card 4111111111111111")]))
 
 
 class Edges(unittest.TestCase):

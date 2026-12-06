@@ -35,8 +35,9 @@ def proposals(facts, what):
 
 def apply(facts_path, what, props):
     """Write the proposals into the fact store. Returns (lines rewritten, skipped). A proposal that would make its
-    record fail tools/factcheck.py (for example tier 3 on a text that describes record contents) is not written: it is
-    returned in skipped as (id, first error) for the owner to decide (rewrite or tombstone the record)."""
+    record fail tools/factcheck.py is not written: it is returned in skipped as (id, first error) for the owner to decide
+    (rewrite or tombstone the record). Stored records are never re-checked against the privacy filter
+    (docs/PRIVACY-FILTER.md), so a tier on a stored record is never refused for what its text says."""
     field = FIELDS[what][0]
     facts = memlib.load(facts_path)
     want = {i: v for i, v, _ in props}
