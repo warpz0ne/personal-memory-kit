@@ -18,6 +18,7 @@ import tools.config as config
 FIELDS = ("memory_type", "kind", "status", "category")
 
 def counts(facts):
+    """{field: Counter of values} for each field in FIELDS (memory_type, kind, status, category) over the records."""
     return {f: collections.Counter(str(r.get(f)) for r in facts) for f in FIELDS}
 
 def rewrite_stats(text, total, c, today, facts_name):
@@ -49,6 +50,7 @@ def stable_rewrite(text, total, c, today, facts_name):
     return rewrite_stats(text, total, c, today, facts_name)
 
 def main(argv):
+    """CLI entry point: print the counts; with --write also rewrite STATS.md in the data directory. Returns 0."""
     facts_path = config.path("facts")
     facts = [json.loads(l) for l in open(facts_path, encoding="utf-8") if l.strip()]
     c = counts(facts); total = len(facts); today = datetime.date.today().isoformat()

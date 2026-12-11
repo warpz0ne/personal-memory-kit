@@ -19,6 +19,7 @@ def _table(title, counter):
     return "\n".join(rows)
 
 def counts_section(nodes, edges, dls, decs):
+    """The generated "## Counts" section: totals, then one count table per type, kind, status, domain, tier and confidence."""
     allr = nodes + edges + dls + decs
     gaps = sum(1 for r in allr if isinstance(r.get("gap"), dict))
     parts = [f"{len(nodes)} nodes, {len(edges)} edges, {len(dls)} deadlines, {len(decs)} decisions; {gaps} records carry an open gap.",
@@ -32,6 +33,7 @@ def counts_section(nodes, edges, dls, decs):
     return "## Counts\n\n" + "\n\n".join(parts) + "\n"
 
 def gaps_section(nodes, edges, dls, decs):
+    """The generated "## Open gaps (N)" section: the ids of records with an open gap, grouped by who is looking."""
     by_who = collections.defaultdict(list)
     for r in nodes + edges + dls + decs:
         gap = r.get("gap")
@@ -55,6 +57,8 @@ def replace_section(text, heading_re, new):
     return text[:m.start()] + new + ("\n" if nxt else "") + text[end:]
 
 def main(argv):
+    """CLI entry point: print both generated sections, or with --write rewrite them in the graph summary file.
+    Refuses to write (returns 1) while graphlib check reports errors."""
     errs, (nodes, edges, dls, decs) = g.check_all()
     if errs and "--write" in argv:
         print(f"refusing to write: graphlib check reports {len(errs)} errors; run python3 framework/tools/graphlib.py check")

@@ -30,6 +30,7 @@ def _str(v): return isinstance(v, str) and bool(v.strip())
 def _strs(v): return isinstance(v, list) and v and all(isinstance(x, str) and x.strip() for x in v)
 
 def check_actions(acts, sections, where, errs):
+    """Append to errs every action not in the vocabulary, and every report:/cluster: section not in sections."""
     if not _strs(acts): errs.append(f"{where}: actions must be a non-empty list of strings"); return
     for a in acts:
         if a in PLAIN: continue
@@ -40,6 +41,7 @@ def check_actions(acts, sections, where, errs):
         else: errs.append(f"{where}: unknown action {a!r}")
 
 def check_match(m, where, errs, nested=False):
+    """Append to errs every problem in a match object; any_of is allowed only once, at the top level."""
     if not isinstance(m, dict) or not m: errs.append(f"{where}: match must be a non-empty object"); return
     if "any_of" in m:
         if nested or set(m) != {"any_of"} or not isinstance(m["any_of"], list) or not m["any_of"]:

@@ -29,6 +29,7 @@ LIVE = ("as-recorded", "excerpt-nonauthoritative")
 
 
 def limits(cfg=None):
+    """Age limits in days per memory class: DEFAULT_LIMITS, overridden by positive integers in "stale_after_days"."""
     cfg = cfg or config.load_config()
     out = dict(DEFAULT_LIMITS)
     out.update({k: v for k, v in (cfg.get("stale_after_days") or {}).items() if isinstance(v, int) and v > 0})

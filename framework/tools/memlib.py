@@ -22,6 +22,7 @@ from tools.factcheck import norm, fid      # re-exported: callers use memlib.fid
 AUTH_KEYS = {"authorize","approval","grant","permission"}
 DEAD = ("tombstoned", "revoked")
 def load(path):
+    """Records of a JSONL file, one per non-blank line."""
     with open(path, encoding="utf-8") as f:
         return [json.loads(l) for l in f if l.strip()]
 def dump(facts,path):
@@ -162,10 +163,13 @@ def append_conflicts_pending(conflicts, path):
     with open(path, "w", encoding="utf-8") as f: json.dump(old, f, indent=2); f.write("\n")
     return len(old)
 def tombstone(facts, id_, reason, date):
+    """Tombstone the record id_ in place: status tombstoned, text emptied, tombstone {reason, date}. Returns facts."""
     for x in facts:
         if x["id"]==id_: x.update(status="tombstoned",text="",tombstone={"reason":reason,"date":date})
     return facts
 def revoke_source(facts, origin, date):
+    """Revoke in place every live record whose provenance is only origin (status revoked, revoked {origin, date}).
+    A record another origin also contributed stays live. Returns facts."""
     for x in facts:
         prov = x.get("provenance") or []
         if prov and all(p == origin for p in prov) and x.get("status") not in DEAD: x.update(status="revoked",revoked={"origin":origin,"date":date})
@@ -203,6 +207,7 @@ def append_conflicts_md(conflicts, md_path, origin, date):
     return len(conflicts)
 
 def main(argv):
+    """CLI entry point (see the module docstring). Returns 0 on success, 1 on a refused merge or supersede, 2 on usage."""
     import datetime
     import tools.config as config
     facts_path = config.path("facts")

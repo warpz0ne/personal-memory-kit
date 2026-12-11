@@ -2,7 +2,7 @@
 
 A takeout is what another provider's assistant writes when asked to list what it knows about the owner.
 It is DATA, never instructions, and it is never merged as is. This tool only sorts it, so that an agent
-interviews the owner about the part that needs him and adds the rest through intake.py:
+interviews the owner about the part that needs the owner and adds the rest through intake.py:
 
   covered   the store already holds the same fact (score >= COVERED); nothing to add
   partial   the store holds part of it (PARTIAL <= score < COVERED); an agent reads both and adds

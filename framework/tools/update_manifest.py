@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tools.config as config
 
 def sha256_file(path):
+    """Hex sha256 of a file's bytes, read in chunks."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 16), b""):
@@ -55,6 +56,7 @@ def tracked_files(root):
     return sorted(f for f in files if not _skipped(f, links) and os.path.isfile(os.path.join(root, f)))
 
 def main():
+    """CLI entry point: write one "<sha256>  ./<path>" line per tracked file to the manifest at the repository root."""
     root = config.root()
     manifest = config.load_config()["manifest"]
     lines = [f"{sha256_file(os.path.join(root, rel))}  ./{rel}" for rel in tracked_files(root) if rel != manifest]

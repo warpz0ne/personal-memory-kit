@@ -83,6 +83,7 @@ A memory store is a repository with a `memory-store.yml` at its root. The file n
 | `.github/workflows/privacy-gate.yml` | Reusable privacy gate for data repositories |
 | `.github/workflows/data-checks.yml`, `.github/workflows/store-contract.yml` | Reusable checks for data repositories and for bring-your-own stores |
 | `contracts.json` | The memory-store contract version this kit provides |
+| `scripts/` | Checks for the kit itself: `scrub_check.py` (hidden characters, email and phone shapes) and `starter_check.py` (renders the starter and runs the tools against it) |
 | `data/`, `memory.config.json` | The synthetic example |
 | `AGENTS.md`, `CLAUDE.md` | For agents working on the kit itself |
 
@@ -90,9 +91,16 @@ Importing another assistant's memory: `framework/IMPORT_MERGE.md` and `framework
 
 ## Development
 
+Run these from the root of this repository; all must pass (the same list is in [AGENTS.md](AGENTS.md)):
+
 ```bash
 python3 -m unittest discover -s framework/tests
 python3 framework/tools/graphlib.py check
+python3 framework/tools/sensitive_policy.py check
+python3 framework/tools/memeval.py --max-leaks 0
+python3 scripts/scrub_check.py
 ```
+
+`python3 scripts/starter_check.py --vcs-ref HEAD` renders the starter with Copier and runs the tools against the result. It needs `copier` on `PATH` and renders from a committed tree, so CI runs it on every pull request.
 
 Clone-only: outside pull requests are not accepted (see [CONTRIBUTING.md](CONTRIBUTING.md)). Licensed under Apache 2.0.
