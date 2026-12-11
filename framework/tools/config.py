@@ -74,6 +74,7 @@ def _kit_dir():
     return FRAMEWORK_DIR
 
 def _inside_kit(d):
+    """True when directory d is the kit root or lies under it (symbolic links resolved)."""
     kit = os.path.realpath(_kit_dir())
     d = os.path.realpath(d)
     return d == kit or d.startswith(kit + os.sep)
@@ -122,6 +123,7 @@ def privacy_filter(cfg=None):
     return v == "on"
 
 def data_dir(cfg=None):
+    """Absolute, normalised path of the configured data directory (data_dir resolved against the root)."""
     cfg = cfg or load_config()
     return os.path.normpath(os.path.join(root(), cfg["data_dir"]))
 
@@ -140,6 +142,7 @@ def rel(key, cfg=None):
     return os.path.relpath(path(key, cfg), root())
 
 def paths(cfg=None):
+    """{key: absolute path} for every named data file in the config's "files" mapping."""
     cfg = cfg or load_config()
     return {k: path(k, cfg) for k in cfg["files"]}
 

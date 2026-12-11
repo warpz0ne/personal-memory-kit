@@ -12,13 +12,17 @@ This directory is the **framework**: tools, tests, schema, design docs, checklis
 | [SCHEMA.md](SCHEMA.md) | Fact-store and document-index record schema |
 | [IMPORT_MERGE.md](IMPORT_MERGE.md) | How to merge another assistant's memory export |
 | [HARNESS_CONTRACT.md](HARNESS_CONTRACT.md) | Paths, commands and invariants for a harness that integrates the repository |
+| [MEMORY_STORE_CONTRACT.md](MEMORY_STORE_CONTRACT.md) | What a repository must provide (`memory-store.yml`) to be a memory store a harness can use, and how `tools/store_contract.py` checks it |
 | [docs/GRAPH-DESIGN.md](docs/GRAPH-DESIGN.md) | Graph, decision and freshness design |
 | [docs/EXTRACTION-SPEC.md](docs/EXTRACTION-SPEC.md) | How an agent turns a source (mail, drive, calendar) into candidate records |
 | [docs/SEARCH.md](docs/SEARCH.md) | Searching the fact store: the derived FTS5 index, valid time, tiers, the optional local-embeddings hook |
 | [docs/MEMEVAL.md](docs/MEMEVAL.md) | The memory eval harness: private question set, categories, metrics, CI |
 | [docs/PRIVACY-FILTER.md](docs/PRIVACY-FILTER.md) | What the store keeps: secrets refused always; the optional privacy filter (`privacy_filter`, default off, new writes only) |
 | [docs/SENSITIVE-CATEGORIES.md](docs/SENSITIVE-CATEGORIES.md) | The sensitive-category policy table and its privacy-filter floors |
+| [docs/INBOX-TRIAGE.md](docs/INBOX-TRIAGE.md) | Format and semantics of the portable inbox triage rule file (`INBOX_TRIAGE.json` in the data directory) |
+| [docs/SCHEDULES.md](docs/SCHEDULES.md) | Format of the personal scheduled-job records (`SCHEDULES.jsonl` in the data directory) |
 | [checklists/PRIVACY-REVIEW.md](checklists/PRIVACY-REVIEW.md) | The reviewer's checklist for every pull request |
+| [checklists/ACCOUNT-SIGNUP.md](checklists/ACCOUNT-SIGNUP.md) | The checklist an agent follows when it opens a new account for the owner |
 | [adapters/](adapters/) | Thin per-provider loading notes |
 | `templates/memory.config.example.json` | A starting config |
 | `templates/eval/` | Ten synthetic eval questions and the invented fact store they are written against |
@@ -26,6 +30,7 @@ This directory is the **framework**: tools, tests, schema, design docs, checklis
 | `templates/data/` | A synthetic data directory: one invented record per JSONL file and a skeleton per Markdown file, in the layout the tools expect. Valid under every check (`tests/test_templates.py`) |
 | `tools/config.py` | Finds `memory.config.json`, resolves every data path. The only place paths come from |
 | `tools/memlib.py` | Merge, tombstone, revoke, supersede (library and CLI) |
+| `tools/factcheck.py` | Fact-record validation shared by `memlib.py merge`, `intake.py` and the data tests (library only) |
 | `tools/memory.py` | Thin `memory search "<words>"` / `build` / `status` wrapper that delegates to `tools/search.py` (same flags, same exit codes) |
 | `tools/search.py` | Search the fact store through a derived, uncommitted SQLite FTS5 index; honours valid time, supersession and tier ceilings |
 | `tools/memeval.py` | Score recall on a private question set: recall, stale-answer rate, leaks |
@@ -35,6 +40,9 @@ This directory is the **framework**: tools, tests, schema, design docs, checklis
 | `tools/sensitive_policy.py` | Validate the owner's sensitive-category policy table |
 | `tools/graphlib.py` | Validate and query nodes, edges, deadlines, decisions; the forbidden-identifier scan |
 | `tools/intake.py` | Validate and apply candidate facts |
+| `tools/triage.py` | Validate the inbox triage rule file (`triage.py check [path]`; see `docs/INBOX-TRIAGE.md`) |
+| `tools/store_contract.py` | Check a memory store's `memory-store.yml` against `MEMORY_STORE_CONTRACT.md` (`check [--root DIR] [--probe QUERY]`) |
+| `tools/privacy_gate.py` | The privacy-review gate: sets the `privacy-review` commit status on a pull request's head from the approving verdict comments of an agent other than the builder |
 | `tools/takeout.py` | Sort another assistant's memory takeout against the store (covered, partial, new) before an owner interview |
 | `tools/update_manifest.py` | Regenerate `MANIFEST.sha256` over every tracked file |
 | `tools/stats.py`, `tools/graph_summary.py` | Rewrite the generated counts in the data layer's `STATS.md` and `graph/README.md` |
@@ -93,4 +101,4 @@ What is left before the export is a finished, publishable repository:
 2. **Starter files.** The config and the data directory have templates (`templates/`). Templates for the root `AGENTS.md` and a root provider adapter are not written yet.
 3. **Leftovers from the first data set in the schema.** `memory_type` is the store type of the first assistant export (`intake` writes `profile`); the `category` list and the decision `domain` list are fixed in code; the open-item format checked by `test_data_bundle.py` (`- U<number> … Missing: / Who is looking: / Where:`) is a convention. None holds a personal value, but a new adopter may want them configurable.
 4. **Export parsers.** A parser for a specific assistant's export format is owner- and harvest-specific and is kept in the data directory, so the framework ships none.
-5. **Packaging.** No licence file, no CI configuration, no package metadata; `tools` is imported as a plain namespace package by adding this directory to `sys.path`.
+5. **Packaging.** The exported directory carries no licence file, no CI configuration of its own and no package metadata; the workflow files under `templates/workflows/` are templates for a private memory repository, not the framework's CI. Add these to the repository published from the export. `tools` is imported as a plain namespace package by adding this directory to `sys.path`.
